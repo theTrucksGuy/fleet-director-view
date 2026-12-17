@@ -160,7 +160,7 @@ footer{margin-top:40px;color:var(--muted);font-size:.8rem;text-align:center}
       </div>
       <div>
         <h2 id="trendTitle">Billing by day</h2>
-        <p class="sub">Freight amount of trips, by trip start date.</p>
+        <p class="sub">Freight of trips by start date, including estimated freight.</p>
         <div class="card chart" id="trend"></div>
       </div>
     </div>
@@ -231,7 +231,7 @@ const EXPENSES = [
 ];
 const PAPER = {cat:'Paper', label:'Paper', src:'paper', dateCol:0, amountCol:4, vehCol:6};
 const EMI_CFG = {vehCol:0, firstMonthCol:1};
-const DISP = {veh:1, from:7, to:8, km:13, start:14, freight:25};
+const DISP = {veh:1, from:7, to:8, km:13, start:14, loadWt:21, unloadWt:22, rate:24, freight:25};
 const RUN_CATS = EXPENSES.map(e=>e.cat);
 
 /* ---------- small helpers ---------- */
@@ -361,7 +361,8 @@ function build(){
   const T=RAW.dispatch.rows;
   for(let i=1;i<T.length;i++){ const r=T[i]; if(!r||r.length<3) continue; const v=vkey(r[DISP.veh]); if(!v) continue;
     const d=parseDate(r[DISP.start]); if(!d){ D.tripBadDate++; continue; }
-    D.trips.push({v, t:d.getTime(), freight:Math.max(0,num(r[DISP.freight])), km:Math.max(0,num(r[DISP.km])), from:String(r[DISP.from]||'').trim()||'—', to:String(r[DISP.to]||'').trim()||'—'}); }
+    D.trips.push({v, t:d.getTime(), freight:Math.max(0,num(r[DISP.freight])), km:Math.max(0,num(r[DISP.km])), from:String(r[DISP.from]||'').trim()||'—', to:String(r[DISP.to]||'').trim()||'—', lw:num(r[DISP.loadWt]), uw:num(r[DISP.unloadWt]), rt:num(r[DISP.rate]), i, est:0, how:''}); }
+  estimateFreight();
   // 3) dated costs
   for(const cfg of EXPENSES.concat([PAPER])){
     const src=RAW[cfg.src]; if(!src) continue; const R=src.rows;
@@ -380,19 +381,47 @@ function build(){
       for(const {c,m} of months){ const a=num(r[c]); if(a>0) D.emi.push({v, y:m.getFullYear(), mo:m.getMonth(), amt:a}); } } }
 }
 
+/* ---------- estimated freight for trips whose freight is not entered yet ----------
+   freight = weight x rate per tonne (same as the dispatch sheet's own formula).
+   Rate:   this trip's rate if entered, else the latest earlier rate on the same route.
+   Weight: this trip's unloading weight, else its loading weight, else the average of this
+           truck's last 3 trips on the same route, else this truck's last 3 trips anywhere,
+           else the last 3 trips of any truck on the route. Only EARLIER trips are used. */
+function estimateFreight(){
+  const T=D.trips.slice().sort((a,b)=>a.t-b.t||a.i-b.i), rr={}, vrw={}, vw={}, rw={};
+  const push=(o,k,x)=>{ (o[k]||(o[k]=[])).push(x); if(o[k].length>3) o[k].shift(); }, avg=a=>a.reduce((s,x)=>s+x,0)/a.length;
+  for(const t of T){
+    const rk=t.from.toUpperCase()+'→'+t.to.toUpperCase();
+    if(t.freight<=0){
+      const rate=t.rt>0?t.rt:(rr[rk]||0); let w=0, wh='';
+      if(t.uw>0){ w=t.uw; wh='its own unloading weight'; }
+      else if(t.lw>0){ w=t.lw; wh='its own loading weight'; }
+      else if(vrw[t.v+'|'+rk]){ w=avg(vrw[t.v+'|'+rk]); wh='this truck\'s earlier trips on this route'; }
+      else if(vw[t.v]){ w=avg(vw[t.v]); wh='this truck\'s earlier trips on other routes'; }
+      else if(rw[rk]){ w=avg(rw[rk]); wh='other trucks on this route'; }
+      if(w>0&&rate>0){ t.est=Math.round(w*rate); t.how=w.toFixed(2)+' MT ('+wh+') × ₹'+rate+' ('+(t.rt>0?'rate entered':'last rate on this route')+')'; }
+      else t.how = rate>0 ? 'no weight to go on' : 'no earlier rate for this route';
+    }
+    if(t.rt>0) rr[rk]=t.rt;
+    if(t.uw>0){ push(vrw,t.v+'|'+rk,t.uw); push(vw,t.v,t.uw); push(rw,rk,t.uw); }
+  }
+}
+
 /* ---------- work out the P&L for a date window ---------- */
 function compute(from,to){
   const lo=d0(from).getTime(), hi=d0(to).getTime()+DAY-1;
-  const by={}; const blank=()=>({Trips:0,KM:0,Billing:0,Diesel:0,Urea:0,Fastag:0,DriverAC:0,Cash:0,UPI:0,RTO:0,Paper:0,EMI:0,NoFreight:0});
+  const by={}; const blank=()=>({Trips:0,KM:0,Billing:0,Diesel:0,Urea:0,Fastag:0,DriverAC:0,Cash:0,UPI:0,RTO:0,Paper:0,EMI:0,NoFreight:0,Est:0,EstTrips:0});
   const get=v=>by[v]||(by[v]=blank());
-  const out={rows:[], unalloc:{}, outside:{}, labels:{}, daily:{}, routes:{}, noFreight:0, trips:0};
+  const out={rows:[], unalloc:{}, outside:{}, labels:{}, daily:{}, routes:{}, noFreight:0, trips:0, cant:{}};
   const outside=v=>{ const box=isReg(v)?out.outside:out.labels; return box[v]||(box[v]={bill:0,cost:0,trips:0}); };
   for(const t of D.trips){ if(t.t<lo||t.t>hi) continue;
-    if(!D.mset[t.v]){ const o=outside(t.v); o.bill+=t.freight; o.trips++; continue; }
-    const g=get(t.v); g.Trips++; g.KM+=t.km; g.Billing+=t.freight; out.trips++;
-    if(t.freight<=0){ g.NoFreight++; out.noFreight++; }
-    const dk=iso(new Date(t.t)); out.daily[dk]=(out.daily[dk]||0)+t.freight;
-    const rk=t.from.toUpperCase()+' → '+t.to.toUpperCase(); const R=out.routes[rk]||(out.routes[rk]={route:rk,trips:0,freight:0,km:0}); R.trips++; R.freight+=t.freight; R.km+=t.km; }
+    const amt=t.freight+t.est;
+    if(!D.mset[t.v]){ const o=outside(t.v); o.bill+=amt; o.trips++; continue; }
+    const g=get(t.v); g.Trips++; g.KM+=t.km; g.Billing+=amt; out.trips++;
+    if(t.est>0){ g.Est+=t.est; g.EstTrips++; }
+    else if(t.freight<=0){ g.NoFreight++; out.noFreight++; out.cant[t.how]=(out.cant[t.how]||0)+1; }
+    const dk=iso(new Date(t.t)); out.daily[dk]=(out.daily[dk]||0)+amt;
+    const rk=t.from.toUpperCase()+' → '+t.to.toUpperCase(); const R=out.routes[rk]||(out.routes[rk]={route:rk,trips:0,freight:0,km:0}); R.trips++; R.freight+=amt; R.km+=t.km; }
   for(const e of D.entries){ if(e.t<lo||e.t>hi) continue;
     if(!e.v){ out.unalloc[e.cat]=(out.unalloc[e.cat]||0)+e.amt; continue; }
     if(!D.mset[e.v]){ outside(e.v).cost+=e.amt; continue; }
@@ -403,11 +432,11 @@ function compute(from,to){
     const days=Math.round((b-a+1)/DAY); const share=e.amt*days/dim;
     if(!D.mset[e.v]){ if(isReg(e.v)) outside(e.v).cost+=share; continue; }   // skips TOTAL rows
     get(e.v).EMI+=share; }
-  const tot=blank(); tot.Run=0; tot.Op=0; tot.Net=0; tot.active=0; tot.n=D.master.length;
+  const tot=blank(); tot.Run=0; tot.Op=0; tot.Net=0; tot.active=0; tot.n=D.master.length; tot.Actual=0;
   for(const m of D.master){ const g=by[m.Vehicle]||blank();
     const Run=RUN_CATS.reduce((s,c)=>s+g[c],0), Op=g.Billing-Run, Net=Op-g.EMI-g.Paper;
     const row=Object.assign({Vehicle:m.Vehicle,Series:m.Series,Run,Op,Net},g); out.rows.push(row);
-    for(const k in g) tot[k]+=g[k]; tot.Run+=Run; tot.Op+=Op; tot.Net+=Net; if(g.Trips>0) tot.active++; }
+    for(const k in g) tot[k]+=g[k]; tot.Actual+=g.Billing-g.Est; tot.Run+=Run; tot.Op+=Op; tot.Net+=Net; if(g.Trips>0) tot.active++; }
   out.tot=tot; out.unallocTotal=Object.values(out.unalloc).reduce((a,b)=>a+b,0);
   return out;
 }
@@ -462,7 +491,7 @@ function drawHero(){
     (t.Net>=0?'The fleet kept <b>₹'+m.toFixed(1)+'</b> out of every ₹100 billed, after running costs, EMI and paper.':'The fleet is <b>short by '+rsShort(-t.Net)+'</b> after running costs, EMI and paper.')+
     ' <span style="opacity:.75">Against '+WIN.plabel+': '+rsShort(p.Net)+'.</span>';
   const tiles=[
-    ['Billing', rsShort(t.Billing), delta(t.Billing,p.Billing,true)+' '+t.Trips.toLocaleString('en-IN')+' trips'],
+    ['Billing', rsShort(t.Billing), delta(t.Billing,p.Billing,true)+' '+t.Trips.toLocaleString('en-IN')+' trips'+(t.Est>0?' · includes '+rsShort(t.Est)+' estimated for '+t.EstTrips+' trips':'')],
     ['Running cost', rsShort(t.Run), pct(t.Run,t.Billing).toFixed(1)+'% of billing '+delta(t.Run,p.Run,false)],
     ['Operating profit', rsShort(t.Op), pct(t.Op,t.Billing).toFixed(1)+'% margin '+delta(t.Op,p.Op,true)],
     ['EMI + paper', rsShort(t.EMI+t.Paper), 'EMI shared by days in period'],
@@ -477,7 +506,8 @@ const FILTERS = {
   oploss:{label:'Running at a loss', fn:r=>r.Trips>0&&r.Op<0},
   emi:   {label:'Not covering EMI', fn:r=>r.Op>=0&&r.Net<0&&r.Trips>0},
   diesel:{label:'High diesel', fn:r=>r.Trips>=3&&r.Billing>0&&pct(r.Diesel,r.Billing)>fleetDieselPct()+10},
-  nofr:  {label:'Trips without freight', fn:r=>r.NoFreight>0},
+  est:   {label:'Has estimated billing', fn:r=>r.EstTrips>0},
+  nofr:  {label:'Trips not estimated', fn:r=>r.NoFreight>0},
   best:  {label:'Earning', fn:r=>r.Net>0}
 };
 function drawActions(){
@@ -488,7 +518,8 @@ function drawActions(){
   if(ol.length){ const e=-ol.reduce((s,r)=>s+r.Op,0); A.push({w:e,c:'bad',f:'oploss',h:ol.length+' trucks spent more on the road than they billed',s:'Together they are '+rsShort(e)+' short before EMI. Worst: '+ol.slice().sort((a,b)=>a.Op-b.Op).slice(0,3).map(r=>r.Vehicle).join(', ')+'.'}); }
   if(em.length){ const e=-em.reduce((s,r)=>s+r.Net,0); A.push({w:e,c:'warn',f:'emi',h:em.length+' trucks ran at a profit but did not cover their EMI',s:'Shortfall after EMI and paper: '+rsShort(e)+'.'}); }
   if(dz.length){ const fp=fleetDieselPct(); const e=dz.reduce((s,r)=>s+(r.Diesel-r.Billing*fp/100),0); A.push({w:e,c:'warn',f:'diesel',h:dz.length+' trucks burn far more diesel than the fleet average',s:'Fleet average is '+fp.toFixed(0)+'% of billing. These are 10 points or more above it: about '+rsShort(e)+' extra diesel.'}); }
-  if(CUR.noFreight){ A.push({w:1,c:'warn',f:'nofr',h:CUR.noFreight+' trips have no freight amount entered yet',s:'Billing and profit for this period are understated until these are filled in the trips sheet.'}); }
+  if(CUR.tot.EstTrips){ A.push({w:2,c:'warn',f:'est',h:rsShort(CUR.tot.Est)+' of billing is estimated ('+CUR.tot.EstTrips+' trips)',s:'Freight is not entered for these trips yet, so it is worked out from weight × rate. It will correct itself as the dispatch sheet is filled.'}); }
+  if(CUR.noFreight){ A.push({w:1,c:'warn',f:'nofr',h:CUR.noFreight+' trips have no freight and could not be estimated',s:'They add ₹0 to billing. Reason: '+Object.entries(CUR.cant).map(([k,v])=>v+' '+k).join(', ')+'.'}); }
   if(CUR.unallocTotal>0){ A.push({w:CUR.unallocTotal,c:'warn',h:rsShort(CUR.unallocTotal)+' of cost has no truck number',s:'It is in no truck\'s account and not in the profit above. '+Object.entries(CUR.unalloc).sort((a,b)=>b[1]-a[1]).map(([k,v])=>k+' '+rsShort(v)).join(', ')+'.'}); }
   A.sort((a,b)=>b.w-a.w);
   if(!A.length) A.push({c:'ok',h:'Nothing unusual in this period',s:'Every truck ran and covered its costs.'});
@@ -563,11 +594,11 @@ function openTruck(v){
   const trips=D.trips.filter(t=>t.v===v&&t.t>=lo&&t.t<=hi).sort((a,b)=>b.t-a.t);
   const line=(k,val,c)=>'<div class="pl '+(c||'')+'"><span>'+k+'</span><span class="num">'+rs(val)+'</span></div>';
   let h='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><h3>'+v+'</h3><button class="btn" onclick="closeSheet()">Close</button></div><div class="sub">Series '+esc(r.Series)+' · '+WIN.label+' · '+r.Trips+(r.Trips===1?' trip':' trips')+' · '+Math.round(r.KM).toLocaleString('en-IN')+' km</div>';
-  h+=line('Billing',r.Billing,'tot');
+  h+=line('Billing'+(r.Est>0?' (includes '+rs(r.Est)+' estimated)':''),r.Billing,'tot');
   h+=EXPENSES.filter(e=>r[e.cat]>0).map(e=>line('− '+e.label,r[e.cat])).join('');
   h+=line('Operating profit',r.Op,'tot')+line('− EMI (share for this period)',r.EMI)+line('− Paper',r.Paper)+line('Net',r.Net,'tot');
   if(r.KM>0) h+='<div class="sub" style="margin-top:10px">Billed ₹'+(r.Billing/r.KM).toFixed(1)+' per km · diesel ₹'+(r.Diesel/r.KM).toFixed(1)+' per km</div>';
-  h+='<h3 style="font-size:1.05rem;margin-top:18px">Trips</h3>'+(trips.length?'<div class="tblwrap"><table><thead><tr><th>Date</th><th>Route</th><th>Km</th><th>Freight</th></tr></thead><tbody>'+trips.map(t=>'<tr><td>'+fmtD(new Date(t.t))+'</td><td style="text-align:left;white-space:normal">'+esc(t.from)+' → '+esc(t.to)+'</td><td class="num">'+Math.round(t.km)+'</td><td class="num">'+(t.freight>0?rs(t.freight):'<span style="color:var(--warn)">not entered</span>')+'</td></tr>').join('')+'</tbody></table></div>':'<div class="sub">No trips in this period.</div>');
+  h+='<h3 style="font-size:1.05rem;margin-top:18px">Trips</h3>'+(trips.length?'<div class="tblwrap"><table><thead><tr><th>Date</th><th>Route</th><th>Km</th><th>Freight</th></tr></thead><tbody>'+trips.map(t=>'<tr><td>'+fmtD(new Date(t.t))+'</td><td style="text-align:left;white-space:normal">'+esc(t.from)+' → '+esc(t.to)+'</td><td class="num">'+Math.round(t.km)+'</td><td class="num">'+(t.freight>0?rs(t.freight):t.est>0?'<span style="color:var(--warn)" title="'+esc(t.how)+'">'+rs(t.est)+' est.</span>':'<span style="color:var(--warn)">not entered</span>')+'</td></tr>').join('')+'</tbody></table></div>':'<div class="sub">No trips in this period.</div>');
   $('sheet').innerHTML=h; $('veil').classList.add('show');
 }
 function closeSheet(){ $('veil').classList.remove('show'); }
@@ -575,12 +606,13 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeSheet(); });
 
 function drawChecks(){
   const C=[], add=(c,h,s)=>C.push('<div class="chk '+c+'"><i>'+(c==='ok'?'✓':'!')+'</i><div>'+h+(s?'<small>'+s+'</small>':'')+'</div></div>');
-  add('ok','How it is worked out','Billing = freight amount of trips that <b>started</b> in the period. Running cost = diesel, urea, Fastag, driver advance, cash, UPI and RTO entries <b>dated</b> in the period. Net = billing − running cost − EMI − paper. Driver advances marked failed, hold or pending are left out.');
+  add('ok','How it is worked out','Billing = freight amount of trips that <b>started</b> in the period, plus an estimate for trips whose freight is not entered yet. Running cost = diesel, urea, Fastag, driver advance, cash, UPI and RTO entries <b>dated</b> in the period. Net = billing − running cost − EMI − paper. Driver advances marked failed, hold or pending are left out.');
   add('ok','EMI is shared by days','If the period covers 17 days of a 31-day month, 17/31 of that month\'s EMI is charged. The main dashboard charges the whole month even for a one-week window, so its net figure for part-months is lower than this one. For full months both agree.');
   add('warn','Tyre cost is not included','There is no dated tyre-expense sheet to read. '+(D.sheet.tyre>0?'The P&L sheet\'s own tyre figure for its current period is '+rs(D.sheet.tyre)+'.':'')+' Salary, repairs and insurance are also not in any sheet this page reads, so real profit is lower than shown.');
-  if(D.sheet.start&&D.sheet.end){ const x=compute(D.sheet.start,D.sheet.end), diff=x.tot.Billing-D.sheet.billing, ok=Math.abs(diff)<=Math.max(1000,D.sheet.billing*0.005);
-    add(ok?'ok':'warn','Cross-check against the P&L sheet ('+fmtD(D.sheet.start)+' – '+fmtD(D.sheet.end)+')','Sheet says billing '+rs(D.sheet.billing)+'. This page works out '+rs(x.tot.Billing)+' for the same dates. Difference '+rs(diff)+(ok?' — they agree.':' — worth asking the team why.')); }
-  if(CUR.noFreight) add('warn',CUR.noFreight+' trips in this period have no freight amount','They are counted as trips but add ₹0 to billing.');
+  if(D.sheet.start&&D.sheet.end){ const x=compute(D.sheet.start,D.sheet.end), diff=x.tot.Actual-D.sheet.billing, ok=Math.abs(diff)<=Math.max(1000,D.sheet.billing*0.005);
+    add(ok?'ok':'warn','Cross-check against the P&L sheet ('+fmtD(D.sheet.start)+' – '+fmtD(D.sheet.end)+')','Sheet says billing '+rs(D.sheet.billing)+'. This page works out '+rs(x.tot.Actual)+' of entered freight for the same dates (estimates left out). Difference '+rs(diff)+(ok?' — they agree.':' — worth asking the team why.')); }
+  if(CUR.tot.EstTrips) add('warn','Billing includes '+rs(CUR.tot.Est)+' of estimated freight for '+CUR.tot.EstTrips+' trips','Entered freight is '+rs(CUR.tot.Actual)+'. For a trip with no freight yet: weight × rate. Rate = the trip\'s own rate, else the latest earlier rate on that route. Weight = the trip\'s own unloading or loading weight if entered, else the average of that truck\'s last 3 trips on that route, else that truck\'s last 3 trips anywhere, else other trucks on the route. Open a truck to see how each trip was estimated.');
+  if(CUR.noFreight) add('warn',CUR.noFreight+' trips have no freight and could not be estimated','They are counted as trips but add ₹0 to billing: '+Object.entries(CUR.cant).map(([k,v])=>v+' '+k).join(', ')+'.');
   if(D.tripBadDate) add('warn',D.tripBadDate+' trip rows have no readable start date','They are not counted in any period.');
   if(CUR.unallocTotal>0) add('warn',rs(CUR.unallocTotal)+' of cost in this period has no truck number','Not included in profit. '+Object.entries(CUR.unalloc).map(([k,v])=>k+' '+rs(v)).join(' · '));
   const und=Object.entries(D.undated); if(und.length) add('warn','Some cost rows have a date this page cannot read','Not counted in any period: '+und.map(([k,v])=>k+' '+rs(v)).join(' · '));
