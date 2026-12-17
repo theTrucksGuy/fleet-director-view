@@ -400,6 +400,10 @@ function build(){
   for(let i=1;i<T.length;i++){ const r=T[i]; if(!r||r.length<3) continue; const v=vkey(r[DISP.veh]); if(!v) continue;
     const d=parseDate(r[DISP.start]); if(!d){ D.tripBadDate++; continue; }
     D.trips.push({v, t:d.getTime(), freight:Math.max(0,num(r[DISP.freight])), km:Math.max(0,num(r[DISP.km])), from:String(r[DISP.from]||'').trim()||'—', to:String(r[DISP.to]||'').trim()||'—', lw:num(r[DISP.loadWt]), uw:num(r[DISP.unloadWt]), rt:num(r[DISP.rate]), i, est:0, how:''}); }
+  { // trips with no km get their route's usual (median) distance, so per-km figures are not inflated by late entries
+    const rk={}; for(const t of D.trips) if(t.km>0){ const k=t.from.toUpperCase()+'→'+t.to.toUpperCase(); (rk[k]||(rk[k]=[])).push(t.km); }
+    for(const k in rk){ rk[k].sort((a,b)=>a-b); rk[k]=rk[k][Math.floor(rk[k].length/2)]; }
+    D.kmFilled=0; for(const t of D.trips) if(!(t.km>0)){ const m=rk[t.from.toUpperCase()+'→'+t.to.toUpperCase()]; if(m){ t.km=m; D.kmFilled++; } } }
   estimateFreight();
   // 3) dated costs
   for(const cfg of EXPENSES.concat([PAPER])){
@@ -669,6 +673,7 @@ function drawChecks(){
     add('warn','Salary, repairs and insurance are not included','They are not in any sheet this page reads, so real profit is lower than shown.'); }
   if(D.sheet.start&&D.sheet.end){ const x=compute(D.sheet.start,D.sheet.end), diff=x.tot.Actual-D.sheet.billing, ok=Math.abs(diff)<=Math.max(1000,D.sheet.billing*0.005);
     add(ok?'ok':'warn','Cross-check against the P&L sheet ('+fmtD(D.sheet.start)+' – '+fmtD(D.sheet.end)+')','Sheet says billing '+rs(D.sheet.billing)+'. This page works out '+rs(x.tot.Actual)+' of entered freight for the same dates (estimates left out). Difference '+rs(diff)+(ok?' — they agree.':' — worth asking the team why.')); }
+  add('warn','Per-km figures use the trip km recorded in the dispatch sheet','If the sheet records only the loaded leg and not the empty return, true cost per km is lower than shown. Use per-km figures to compare trucks, series and months with each other. '+(D.kmFilled?D.kmFilled.toLocaleString('en-IN')+' trips had no km entered and were given their route\'s usual distance.':''));
   if(CUR.tot.EstTrips) add('warn','Billing includes '+rs(CUR.tot.Est)+' of estimated freight for '+CUR.tot.EstTrips+' trips','Entered freight is '+rs(CUR.tot.Actual)+'. For a trip with no freight yet: weight × rate. Rate = the trip\'s own rate, else the latest earlier rate on that route. Weight = the trip\'s own unloading or loading weight if entered, else the average of that truck\'s last 3 trips on that route, else that truck\'s last 3 trips anywhere, else other trucks on the route. Open a truck to see how each trip was estimated.');
   if(CUR.noFreight) add('warn',CUR.noFreight+' trips have no freight and could not be estimated','They are counted as trips but add ₹0 to billing: '+Object.entries(CUR.cant).map(([k,v])=>v+' '+k).join(', ')+'.');
   if(D.tripBadDate) add('warn',D.tripBadDate+' trip rows have no readable start date','They are not counted in any period.');
@@ -758,7 +763,7 @@ function drawViz(){
   { const g={}; for(const r of R){ const s=g[r.Series]||(g[r.Series]={s:r.Series,km:0,bill:0,d:0,ty:0,f:0,o:0,fx:0}); s.km+=r.KM; s.bill+=r.Billing; s.d+=r.Diesel; s.ty+=Math.max(0,r.Tyre); s.f+=r.Fastag; s.o+=r.Run-r.Diesel-r.Tyre-r.Fastag; s.fx+=r.EMI+r.Paper; }
     const S=Object.values(g).filter(s=>s.km>0).sort((a,b)=>b.km-a.km).slice(0,10).map(s=>Object.assign(s,{c:(s.d+s.ty+s.f+Math.max(0,s.o)+s.fx)/s.km,b:s.bill/s.km}));
     if(S.length){ const mx=Math.max(...S.map(s=>Math.max(s.c,s.b))), under=S.filter(s=>s.c>s.b), w=S.slice().sort((a,b)=>(b.c-b.b)-(a.c-a.b))[0];
-      out.push(vcard('What a kilometre costs and earns, by series','this period',(under.length?'<b>'+under.length+' of '+S.length+'</b> series cost more per km than they bill. ':'Every series bills more per km than it costs. ')+'Widest gap: series <b>'+esc(w.s)+'</b> costs ₹'+w.c.toFixed(1)+' and bills ₹'+w.b.toFixed(1)+' per km. Km come from the trips sheet.',
+      out.push(vcard('What a kilometre costs and earns, by series','this period',(under.length?'<b>'+under.length+' of '+S.length+'</b> series cost more per km than they bill. ':'Every series bills more per km than it costs. ')+'Widest gap: series <b>'+esc(w.s)+'</b> costs ₹'+w.c.toFixed(1)+' and bills ₹'+w.b.toFixed(1)+' per km. Km are the trip km recorded in the trips sheet.',
         legend([['Diesel',CAT[0]],['Tyres',CAT[1]],['Fastag',CAT[2]],['Other running',CAT[3]],['EMI + paper',CAT[4]],['▏Billed per km','var(--ink)']])+
         S.map(s=>{ const seg=[[s.d,0,'Diesel'],[s.ty,1,'Tyres'],[s.f,2,'Fastag'],[Math.max(0,s.o),3,'Other running'],[s.fx,4,'EMI + paper']];
           return '<div class="hrow"'+tipAttr('Series '+s.s+': '+seg.map(x=>x[2]+' ₹'+(x[0]/s.km).toFixed(1)).join(', ')+' per km; billed ₹'+s.b.toFixed(1)+' per km')+'><div class="lab">'+esc(s.s)+'</div><div class="htrack"><div class="stack" style="width:'+(s.c/mx*100).toFixed(1)+'%">'+seg.map(x=>'<span style="flex:'+Math.max(0.0001,x[0])+';background:'+CAT[x[1]]+'"></span>').join('')+'</div><div class="mark" style="left:'+(s.b/mx*100).toFixed(1)+'%"></div></div><div class="rt num"><span class="'+(s.c>s.b?'neg':'')+'">₹'+s.c.toFixed(1)+'</span> / ₹'+s.b.toFixed(1)+'</div></div>'; }).join(''))); } }
