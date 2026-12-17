@@ -217,8 +217,11 @@ const SOURCES = {
   upi     : {name:'UPI',                     url: MAIN+'33245272'+SUF},
   rto     : {name:'RTO / tax',               url: MAIN+'2098250408'+SUF},
   paper   : {name:'Paper',                   url: MAIN+'1097945924'+SUF},
-  emi     : {name:'EMI',                     url: MAIN+'2108749699'+SUF}
+  emi     : {name:'EMI',                     url: MAIN+'2108749699'+SUF},
+  tyre    : {name:'Tyres (file uploaded 17 Dec 2026)', url: 'tyres.csv', local:true}
 };
+/* Tyre costing (director's assumptions): only this financial year is costed. */
+const TYRE_NEW = 23000, TYRE_SCRAP = 1200, TYRE_FROM = new Date(2026,3,1).getTime();
 /* Column positions (0-based) — same as the main dashboard's EXPENSE_SHEETS. */
 const EXPENSES = [
   {cat:'Diesel',  label:'Diesel',         src:'diesel',  dateCol:1, amountCol:5,  vehCol:2},
@@ -232,7 +235,8 @@ const EXPENSES = [
 const PAPER = {cat:'Paper', label:'Paper', src:'paper', dateCol:0, amountCol:4, vehCol:6};
 const EMI_CFG = {vehCol:0, firstMonthCol:1};
 const DISP = {veh:1, from:7, to:8, km:13, start:14, loadWt:21, unloadWt:22, rate:24, freight:25};
-const RUN_CATS = EXPENSES.map(e=>e.cat);
+const COSTS = EXPENSES.concat([{cat:'Tyre',label:'Tyres (less scrap)'}]);
+const RUN_CATS = COSTS.map(e=>e.cat);
 
 /* ---------- small helpers ---------- */
 const $ = id => document.getElementById(id);
@@ -297,7 +301,8 @@ async function netFetchOnce(key){
   const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),70000);
   try{
     let res;
-    if(GATEWAY_URL){
+    if(SOURCES[key].local){ res=await fetch(SOURCES[key].url+'?t='+Date.now(),{signal:ctl.signal}); }
+    else if(GATEWAY_URL){
       res=await fetch(GATEWAY_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:ACCESS,src:key}),signal:ctl.signal});
     }else{
       const u=SOURCES[key].url; res=await fetch(u+(u.includes('?')?'&':'?')+'t='+Date.now(),{signal:ctl.signal});
@@ -344,7 +349,7 @@ function signOut(){ ACCESS=''; try{sessionStorage.removeItem('dfKey');}catch(e){
 
 /* ---------- parse everything once ---------- */
 function build(){
-  D={master:[], mset:{}, trips:[], entries:[], emi:[], undated:{}, sheet:{}, tripBadDate:0};
+  D={master:[], mset:{}, trips:[], entries:[], emi:[], undated:{}, sheet:{}, tripBadDate:0, tyres:[], tyreLast:0};
   // 1) master truck list + the sheet's own period and totals
   const M=RAW.summary.rows, nrm=s=>String(s==null?'':s).toLowerCase().replace(/[^a-z0-9]/g,'');
   let h=0; for(let i=0;i<Math.min(M.length,15);i++){ const c=(M[i]||[]).map(nrm); if(c.some(x=>x.includes('vehicle'))&&c.includes('series')){h=i;break;} }
@@ -374,6 +379,15 @@ function build(){
       const d=parseDate(r[cfg.dateCol]);
       if(!d){ if(String(r[cfg.dateCol]||'').trim()) D.undated[cfg.cat]=(D.undated[cfg.cat]||0)+amt; continue; }
       D.entries.push({cat:cfg.cat, v:vkey(r[cfg.vehCol]), t:d.getTime(), amt}); } }
+  // 3b) tyres: new tyres issued to a truck cost TYRE_NEW each; each tyre it sent to scrap gives back TYRE_SCRAP
+  if(RAW.tyre){ const bySuffix={}; for(const m of D.master){ const k=m.Vehicle.slice(4); (bySuffix[k]||(bySuffix[k]=[])).push(m.Vehicle); }
+    const R=RAW.tyre.rows;
+    for(let i=1;i<R.length;i++){ const r=R[i]; if(!r||r.length<4) continue; const d=parseDate(r[0]); if(!d||d.getTime()<TYRE_FROM) continue;
+      const nw=num(r[2]), sc=num(r[3]); if(!nw&&!sc) continue; if(d.getTime()>D.tyreLast) D.tyreLast=d.getTime();
+      const name=String(r[1]||'').toUpperCase().trim(), found=(name.match(/[A-Z]{1,3}\d{4}/g)||[]);
+      const hits=found.map(sf=>(bySuffix[sf]||bySuffix[sf.slice(-6)]||[])[0]).filter(Boolean);
+      const targets = hits.length ? hits : [found.length ? '#'+found[0] : ''];   // '' = a name, not a truck
+      for(const v of targets) D.tyres.push({v, t:d.getTime(), nw:nw/targets.length, sc:sc/targets.length, name}); } }
   // 4) EMI month grid
   if(RAW.emi){ const R=RAW.emi.rows, hd=R[0]||[], months=[];
     for(let c=EMI_CFG.firstMonthCol;c<hd.length;c++){ const m=parseMonth(hd[c]); if(m) months.push({c,m}); }
@@ -410,7 +424,7 @@ function estimateFreight(){
 /* ---------- work out the P&L for a date window ---------- */
 function compute(from,to){
   const lo=d0(from).getTime(), hi=d0(to).getTime()+DAY-1;
-  const by={}; const blank=()=>({Trips:0,KM:0,Billing:0,Diesel:0,Urea:0,Fastag:0,DriverAC:0,Cash:0,UPI:0,RTO:0,Paper:0,EMI:0,NoFreight:0,Est:0,EstTrips:0});
+  const by={}; const blank=()=>({Trips:0,KM:0,Billing:0,Diesel:0,Urea:0,Fastag:0,DriverAC:0,Cash:0,UPI:0,RTO:0,Paper:0,EMI:0,NoFreight:0,Est:0,EstTrips:0,Tyre:0,TyreNew:0,TyreScrap:0});
   const get=v=>by[v]||(by[v]=blank());
   const out={rows:[], unalloc:{}, outside:{}, labels:{}, daily:{}, routes:{}, noFreight:0, trips:0, cant:{}};
   const outside=v=>{ const box=isReg(v)?out.outside:out.labels; return box[v]||(box[v]={bill:0,cost:0,trips:0}); };
@@ -426,6 +440,11 @@ function compute(from,to){
     if(!e.v){ out.unalloc[e.cat]=(out.unalloc[e.cat]||0)+e.amt; continue; }
     if(!D.mset[e.v]){ outside(e.v).cost+=e.amt; continue; }
     get(e.v)[e.cat]+=e.amt; }
+  out.tyreNames={};
+  for(const y of D.tyres){ if(y.t<lo||y.t>hi) continue; const amt=y.nw*TYRE_NEW-y.sc*TYRE_SCRAP;
+    if(!y.v){ out.unalloc.Tyre=(out.unalloc.Tyre||0)+amt; out.tyreNames[y.name]=(out.tyreNames[y.name]||0)+y.nw; continue; }
+    if(y.v[0]==='#'){ outside(y.v.slice(1)).cost+=amt; continue; }
+    const g=get(y.v); g.Tyre+=amt; g.TyreNew+=y.nw; g.TyreScrap+=y.sc; }
   // EMI: each month's EMI is shared by the number of days of that month inside the window
   for(const e of D.emi){ const ms=new Date(e.y,e.mo,1).getTime(), dim=new Date(e.y,e.mo+1,0).getDate(), me=ms+dim*DAY-1;
     const a=Math.max(ms,lo), b=Math.min(me,hi); if(b<a) continue;
@@ -528,7 +547,7 @@ function drawActions(){
 function showFilter(f){ S.filter=f; S.only=null; S.q=''; $('q').value=''; S.limit=25; S.sort='Net'; S.dir=1; drawTruckFilters(); drawTrucks(); $('trucksH').scrollIntoView({behavior:'smooth'}); }
 function drawSplit(){
   const t=CUR.tot; if(t.Billing<=0){ $('split').innerHTML='<div class="sub" style="margin:0">No billing in this period.</div>'; return; }
-  const items=EXPENSES.map(e=>[e.label,t[e.cat]]).concat([['Paper',t.Paper],['EMI',t.EMI]]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
+  const items=COSTS.map(e=>[e.label,t[e.cat]]).concat([['Paper',t.Paper],['EMI',t.EMI]]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
   const mx=Math.max(...items.map(x=>x[1]),Math.abs(t.Net));
   let h=items.map(x=>'<div class="bar-row" title="'+esc(x[0])+': '+rs(x[1])+'"><div>'+esc(x[0])+'</div><div class="bar-track"><div class="bar-fill" style="width:'+(x[1]/mx*100).toFixed(1)+'%"></div></div><div class="r num"><b>₹'+pct(x[1],t.Billing).toFixed(1)+'</b> · '+rsShort(x[1]).replace('₹','')+'</div></div>').join('');
   h+='<div class="bar-row" style="border-top:1px solid var(--line);margin-top:6px;padding-top:10px" title="Net: '+rs(t.Net)+'"><div><b>'+(t.Net>=0?'Left for you':'Shortfall')+'</b></div><div class="bar-track"><div class="bar-fill '+(t.Net>=0?'g':'b')+'" style="width:'+(Math.abs(t.Net)/mx*100).toFixed(1)+'%"></div></div><div class="r num"><b>'+(t.Net<0?'−':'')+'₹'+Math.abs(pct(t.Net,t.Billing)).toFixed(1)+'</b> · '+rsShort(Math.abs(t.Net)).replace('₹','')+'</div></div>';
@@ -595,7 +614,7 @@ function openTruck(v){
   const line=(k,val,c)=>'<div class="pl '+(c||'')+'"><span>'+k+'</span><span class="num">'+rs(val)+'</span></div>';
   let h='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><h3>'+v+'</h3><button class="btn" onclick="closeSheet()">Close</button></div><div class="sub">Series '+esc(r.Series)+' · '+WIN.label+' · '+r.Trips+(r.Trips===1?' trip':' trips')+' · '+Math.round(r.KM).toLocaleString('en-IN')+' km</div>';
   h+=line('Billing'+(r.Est>0?' (includes '+rs(r.Est)+' estimated)':''),r.Billing,'tot');
-  h+=EXPENSES.filter(e=>r[e.cat]>0).map(e=>line('− '+e.label,r[e.cat])).join('');
+  h+=COSTS.filter(e=>r[e.cat]!==0).map(e=>line('− '+e.label+(e.cat==='Tyre'?' · '+r.TyreNew+' new, '+r.TyreScrap+' to scrap':''),r[e.cat])).join('');
   h+=line('Operating profit',r.Op,'tot')+line('− EMI (share for this period)',r.EMI)+line('− Paper',r.Paper)+line('Net',r.Net,'tot');
   if(r.KM>0) h+='<div class="sub" style="margin-top:10px">Billed ₹'+(r.Billing/r.KM).toFixed(1)+' per km · diesel ₹'+(r.Diesel/r.KM).toFixed(1)+' per km</div>';
   h+='<h3 style="font-size:1.05rem;margin-top:18px">Trips</h3>'+(trips.length?'<div class="tblwrap"><table><thead><tr><th>Date</th><th>Route</th><th>Km</th><th>Freight</th></tr></thead><tbody>'+trips.map(t=>'<tr><td>'+fmtD(new Date(t.t))+'</td><td style="text-align:left;white-space:normal">'+esc(t.from)+' → '+esc(t.to)+'</td><td class="num">'+Math.round(t.km)+'</td><td class="num">'+(t.freight>0?rs(t.freight):t.est>0?'<span style="color:var(--warn)" title="'+esc(t.how)+'">'+rs(t.est)+' est.</span>':'<span style="color:var(--warn)">not entered</span>')+'</td></tr>').join('')+'</tbody></table></div>':'<div class="sub">No trips in this period.</div>');
@@ -606,9 +625,15 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeSheet(); });
 
 function drawChecks(){
   const C=[], add=(c,h,s)=>C.push('<div class="chk '+c+'"><i>'+(c==='ok'?'✓':'!')+'</i><div>'+h+(s?'<small>'+s+'</small>':'')+'</div></div>');
-  add('ok','How it is worked out','Billing = freight amount of trips that <b>started</b> in the period, plus an estimate for trips whose freight is not entered yet. Running cost = diesel, urea, Fastag, driver advance, cash, UPI and RTO entries <b>dated</b> in the period. Net = billing − running cost − EMI − paper. Driver advances marked failed, hold or pending are left out.');
+  add('ok','How it is worked out','Billing = freight amount of trips that <b>started</b> in the period, plus an estimate for trips whose freight is not entered yet. Running cost = diesel, urea, Fastag, driver advance, cash, UPI, RTO and tyres <b>dated</b> in the period. Net = billing − running cost − EMI − paper. Driver advances marked failed, hold or pending are left out.');
   add('ok','EMI is shared by days','If the period covers 17 days of a 31-day month, 17/31 of that month\'s EMI is charged. The main dashboard charges the whole month even for a one-week window, so its net figure for part-months is lower than this one. For full months both agree.');
-  add('warn','Tyre cost is not included','There is no dated tyre-expense sheet to read. '+(D.sheet.tyre>0?'The P&L sheet\'s own tyre figure for its current period is '+rs(D.sheet.tyre)+'.':'')+' Salary, repairs and insurance are also not in any sheet this page reads, so real profit is lower than shown.');
+  { const t=CUR.tot, sx=(D.sheet.start&&D.sheet.end)?compute(D.sheet.start,D.sheet.end).tot:null;
+    add(RAW.tyre?'ok':'bad', RAW.tyre?'Tyres: '+t.TyreNew.toLocaleString('en-IN')+' new tyres and '+t.TyreScrap.toLocaleString('en-IN')+' sent to scrap in this period = '+rs(t.Tyre):'Tyre file did not load — tyre cost is missing',
+      'Assumed ₹'+TYRE_NEW.toLocaleString('en-IN')+' per new tyre fitted, less ₹'+TYRE_SCRAP.toLocaleString('en-IN')+' for each tyre the truck sent to scrap. Old and remould tyres fitted are not costed. Only tyres from 1 Apr 2026 are counted. The tyre data is a file uploaded on 17 Dec 2026'+(D.tyreLast?' and ends on '+fmtD(new Date(D.tyreLast)):'')+'; later tyres are not in these numbers until a newer file is added.'
+      +(sx&&D.sheet.tyre>0?' For '+fmtD(D.sheet.start)+' – '+fmtD(D.sheet.end)+' the P&L sheet shows tyres '+rs(D.sheet.tyre)+'; this page works out '+rs(sx.Tyre)+'.':''));
+    const tn=Object.entries(CUR.tyreNames).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
+    if(tn.length) add('warn',tn.reduce((s,x)=>s+x[1],0)+' new tyres in this period were issued to names, not trucks','Not charged to any truck: '+tn.slice(0,8).map(x=>esc(x[0])+' '+x[1]).join(' · ')+(tn.length>8?' …':''));
+    add('warn','Salary, repairs and insurance are not included','They are not in any sheet this page reads, so real profit is lower than shown.'); }
   if(D.sheet.start&&D.sheet.end){ const x=compute(D.sheet.start,D.sheet.end), diff=x.tot.Actual-D.sheet.billing, ok=Math.abs(diff)<=Math.max(1000,D.sheet.billing*0.005);
     add(ok?'ok':'warn','Cross-check against the P&L sheet ('+fmtD(D.sheet.start)+' – '+fmtD(D.sheet.end)+')','Sheet says billing '+rs(D.sheet.billing)+'. This page works out '+rs(x.tot.Actual)+' of entered freight for the same dates (estimates left out). Difference '+rs(diff)+(ok?' — they agree.':' — worth asking the team why.')); }
   if(CUR.tot.EstTrips) add('warn','Billing includes '+rs(CUR.tot.Est)+' of estimated freight for '+CUR.tot.EstTrips+' trips','Entered freight is '+rs(CUR.tot.Actual)+'. For a trip with no freight yet: weight × rate. Rate = the trip\'s own rate, else the latest earlier rate on that route. Weight = the trip\'s own unloading or loading weight if entered, else the average of that truck\'s last 3 trips on that route, else that truck\'s last 3 trips anywhere, else other trucks on the route. Open a truck to see how each trip was estimated.');
