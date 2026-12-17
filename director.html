@@ -90,6 +90,35 @@ td.neg{color:var(--bad);font-weight:600} td.pos{color:var(--good);font-weight:60
 .tools input{flex:1;min-width:180px;font-family:inherit;font-size:.95rem;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--text)}
 .more{display:block;margin:12px auto 0}
 
+.vgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.vc{min-width:0}
+.vc h3{font-family:var(--disp);color:var(--ink);font-size:1.08rem;margin:0;font-weight:600}
+.vc .tag{font-family:var(--body);font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:8px;font-weight:500;white-space:nowrap;vertical-align:middle}
+.vc .ins{font-size:.9rem;margin:6px 0 14px} .vc .ins b{color:var(--ink)}
+span.neg{color:var(--bad)} span.pos{color:var(--good)}
+.cols{display:flex;align-items:flex-end;gap:6px;height:170px;border-bottom:1px solid var(--line)}
+.cols .c{flex:1;display:flex;gap:2px;align-items:flex-end;height:100%;min-width:0}
+.cols .b{flex:1;border-radius:4px 4px 0 0;min-height:1px}
+.colx{display:flex;gap:6px;font-size:.7rem;color:var(--muted);margin-top:5px;line-height:1.3}
+.colx div{flex:1;text-align:center;min-width:0} .colx b{color:var(--text)}
+.lg{display:flex;gap:12px;flex-wrap:wrap;font-size:.78rem;color:var(--muted);margin-bottom:10px}
+.lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+.hrow{display:grid;grid-template-columns:104px 1fr 112px;gap:8px;align-items:center;padding:4px 0;font-size:.84rem}
+.hrow.wide{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) 124px}
+.hrow .lab{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hrow .rt{text-align:right;white-space:nowrap;color:var(--muted)}
+.htrack{position:relative;height:14px;background:var(--soft);border-radius:4px}
+.hseg{position:absolute;top:0;height:100%;border-radius:3px}
+.zero{position:absolute;top:-3px;bottom:-3px;width:1px;background:var(--ink)}
+.stack{display:flex;height:100%;gap:2px} .stack span{border-radius:2px;min-width:0}
+.mark{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);border-radius:1px}
+.linewrap{position:relative;height:130px;border-bottom:1px solid var(--line)} .linewrap.tall{height:170px}
+.linewrap svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.linewrap .pt{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--series);border:2px solid var(--card)}
+.linewrap .hit{position:absolute;top:0;bottom:0}
+.heat{display:grid;grid-template-rows:repeat(7,1fr);grid-auto-flow:column;grid-auto-columns:1fr;gap:2px}
+.heat div{aspect-ratio:1;border-radius:2px;background:var(--soft);min-width:0}
+#ftip{position:fixed;display:none;pointer-events:none;background:var(--ink);color:#fff;border-radius:8px;padding:6px 10px;font-size:.8rem;max-width:280px;z-index:80;line-height:1.35}
 .chk{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:.9rem}
 .chk:last-child{border-bottom:0}
 .chk i{flex:none;font-style:normal;font-weight:700;width:20px;text-align:center}
@@ -113,7 +142,7 @@ td.neg{color:var(--bad);font-weight:600} td.pos{color:var(--good);font-weight:60
 .lock .btn{width:100%;background:var(--ink);color:#fff;border-color:var(--ink);padding:11px}
 footer{margin-top:40px;color:var(--muted);font-size:.8rem;text-align:center}
 @media(min-width:760px){.veil{align-items:center}.sheet{border-radius:18px}}
-@media(max-width:900px){.tiles{grid-template-columns:repeat(2,1fr)}.tiles .tile:first-child{grid-column:1/-1}.grid2{grid-template-columns:1fr}}
+@media(max-width:900px){.tiles{grid-template-columns:repeat(2,1fr)}.tiles .tile:first-child{grid-column:1/-1}.grid2,.vgrid{grid-template-columns:1fr}}
 @media(max-width:520px){.hero{padding:20px 18px}.bar-row{grid-template-columns:86px 1fr 118px;font-size:.84rem}.act{flex-wrap:wrap}.act .t{flex-basis:calc(100% - 40px)}.act .btn{margin-left:40px}}
 @media print{.periods,.sync,.btn,.tools{display:none!important}body{background:#fff}}
 </style>
@@ -164,6 +193,10 @@ footer{margin-top:40px;color:var(--muted);font-size:.8rem;text-align:center}
         <div class="card chart" id="trend"></div>
       </div>
     </div>
+
+    <h2>Deeper look</h2>
+    <p class="sub">Ten more views of the same numbers. Each one says what it found in a sentence; hover or tap the chart for detail.</p>
+    <div class="vgrid" id="viz"></div>
 
     <h2>Series</h2>
     <p class="sub">Tap a column heading to sort. Tap a series to see its trucks.</p>
@@ -487,7 +520,7 @@ function render(){
   $('loading').style.display='none'; $('main').style.display='block';
   if(GATEWAY_URL) $('outBtn').style.display='';
   WIN=windowFor(S.period); CUR=compute(WIN.from,WIN.to); PREV=compute(WIN.pf,WIN.pt);
-  drawPeriods(); drawBanners(); drawHero(); drawActions(); drawSplit(); drawTrend(); drawSeries(); drawRoutes(); drawTruckFilters(); drawTrucks(); drawChecks();
+  drawPeriods(); drawBanners(); drawHero(); drawActions(); drawSplit(); drawTrend(); try{ drawViz(); }catch(e){ console.error(e); $('viz').innerHTML='<div class="sub">These charts could not be drawn: '+esc(e.message)+'</div>'; } drawSeries(); drawRoutes(); drawTruckFilters(); drawTrucks(); drawChecks();
   $('foot').textContent='Period shown: '+fmtD(WIN.from)+' – '+fmtD(WIN.to)+' · latest trip in the sheet: '+fmtD(latestDate());
 }
 function drawBanners(){
@@ -651,6 +684,127 @@ function drawChecks(){
   add(Object.values(STATUS).every(s=>s==='live')?'ok':'warn','Sheets read: '+Object.keys(SOURCES).filter(k=>RAW[k]).length+' of '+Object.keys(SOURCES).length, D.master.length+' trucks in the list · '+D.trips.length.toLocaleString('en-IN')+' trips · '+D.entries.length.toLocaleString('en-IN')+' cost entries');
   add(GATEWAY_URL?'ok':'warn', GATEWAY_URL?'Access is checked by Google before any data is sent':'These sheets are published to the web', GATEWAY_URL?'':'Anyone who has the sheet links can read the data without a password. A login box on a page cannot fix that; see the developer note that came with this file.');
   $('checks').innerHTML=C.join('');
+}
+
+/* ---------- ten more views ---------- */
+const CAT=['#257de0','#f47230','#00b894','#f2a600','#ee7fac'];
+const HEAT=['#cce3fd','#9dc8f7','#6aabf1','#338ced','#1757ac'];
+const tipAttr = s => s ? ' data-tip="'+esc(s)+'"' : '';
+const ftip=document.createElement('div'); ftip.id='ftip'; document.body.appendChild(ftip);
+function tipShow(e){ const el=e.target.closest&&e.target.closest('[data-tip]'); if(!el){ ftip.style.display='none'; return; }
+  ftip.textContent=el.dataset.tip; ftip.style.display='block';
+  ftip.style.left=Math.min(innerWidth-ftip.offsetWidth-8,Math.max(8,e.clientX-ftip.offsetWidth/2))+'px'; ftip.style.top=Math.max(8,e.clientY-ftip.offsetHeight-14)+'px'; }
+document.addEventListener('mousemove',tipShow); document.addEventListener('click',tipShow);
+function vcard(title,tag,ins,body){ return '<div class="card vc"><h3>'+title+'<span class="tag">'+tag+'</span></h3><div class="ins">'+ins+'</div>'+body+'</div>'; }
+function legend(items){ return '<div class="lg">'+items.map(x=>'<span><i style="background:'+x[1]+'"></i>'+x[0]+'</span>').join('')+'</div>'; }
+function colChart(items){
+  const mx=Math.max(1,...items.flatMap(i=>i.bars.map(b=>b.v)));
+  return '<div class="cols">'+items.map(i=>'<div class="c">'+i.bars.map(b=>'<div class="b"'+tipAttr(b.tip)+' style="height:'+(Math.max(0,b.v)/mx*100).toFixed(1)+'%;background:'+b.color+'"></div>').join('')+'</div>').join('')+'</div><div class="colx">'+items.map(i=>'<div>'+i.label+'</div>').join('')+'</div>';
+}
+function hbars(rows,wide){
+  const mx=Math.max(1e-9,...rows.map(r=>Math.abs(r.v)));
+  return rows.map(r=>'<div class="hrow'+(wide?' wide':'')+'"'+tipAttr(r.tip)+'><div class="lab">'+esc(r.label)+'</div><div class="htrack"><div class="hseg" style="left:0;width:'+(Math.abs(r.v)/mx*100).toFixed(1)+'%;background:'+(r.color||'var(--series)')+'"></div></div><div class="rt num">'+r.right+'</div></div>').join('');
+}
+function lineChart(vals,labels,fmt){
+  const ok=vals.filter(v=>v!=null); if(ok.length<2) return '<div class="sub" style="margin:0">Not enough months yet.</div>';
+  const lo=Math.min(...ok)*0.92, hi=Math.max(...ok)*1.05, n=vals.length, X=i=>n===1?50:(i/(n-1))*96+2, Y=v=>100-((v-lo)/(hi-lo))*100;
+  const pts=vals.map((v,i)=>v==null?null:X(i).toFixed(2)+','+Y(v).toFixed(2)).filter(Boolean).join(' ');
+  return '<div class="linewrap"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="'+pts+'" fill="none" stroke="var(--series)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>'+
+    vals.map((v,i)=>v==null?'':'<i class="pt"'+tipAttr(labels[i]+': '+fmt(v))+' style="left:'+X(i).toFixed(2)+'%;top:'+Y(v).toFixed(2)+'%"></i>').join('')+'</div>'+
+    '<div class="colx" style="gap:0">'+vals.map((v,i)=>'<div>'+labels[i]+'<br><b>'+(v==null?'—':fmt(v))+'</b></div>').join('')+'</div>';
+}
+function fyData(){
+  if(D.fy) return D.fy;
+  const today=d0(new Date()), y=today.getFullYear(), m=today.getMonth(), fy=m>=3?y:y-1, months=[];
+  for(let d=new Date(fy,3,1); d<=today; d=new Date(d.getFullYear(),d.getMonth()+1,1)){ const e=new Date(d.getFullYear(),d.getMonth()+1,0); months.push({label:MNAME[d.getMonth()], tot:compute(d, e>today?today:e).tot}); }
+  return D.fy={start:new Date(fy,3,1), months, all:compute(new Date(fy,3,1),today)};
+}
+const kL = n => { const a=Math.abs(n); return (n<0?'−':'')+(a>=1e7?(a/1e7)+'Cr':a>=1e5?(a/1e5)+'L':(a/1e3)+'k'); };
+function drawViz(){
+  const F=fyData(), M=F.months, t=CUR.tot, R=CUR.rows, out=[];
+  const cost=x=>x.Run+x.EMI+x.Paper;
+
+  /* 1. month by month */
+  { const best=M.reduce((a,x)=>x.tot.Net>a.tot.Net?x:a,M[0]), worst=M.reduce((a,x)=>x.tot.Net<a.tot.Net?x:a,M[0]), loss=M.filter(x=>x.tot.Net<0).length;
+    out.push(vcard('Month by month','this financial year','Best month <b>'+best.label+'</b> ('+rsShort(best.tot.Net)+'), worst <b>'+worst.label+'</b> ('+rsShort(worst.tot.Net)+'). <b>'+loss+' of '+M.length+'</b> months ended below zero. The last month is part-way through.',
+      legend([['Billing',CAT[0]],['All costs including EMI',CAT[1]]])+colChart(M.map(x=>({label:x.label+'<br><span class="'+(x.tot.Net<0?'neg':'pos')+'">'+rsShort(x.tot.Net)+'</span>',bars:[{v:x.tot.Billing,color:CAT[0],tip:x.label+' billing '+rs(x.tot.Billing)},{v:cost(x.tot),color:CAT[1],tip:x.label+' all costs '+rs(cost(x.tot))}]}))))); }
+
+  /* 2. from billing down to net */
+  if(t.Billing>0){ const costs=COSTS.map(e=>[e.label,t[e.cat]]).concat([['EMI',t.EMI],['Paper',t.Paper]]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
+    let run=t.Billing; const steps=[{l:'Billing',a:0,b:t.Billing,c:CAT[0],v:t.Billing}];
+    for(const [l,v] of costs){ steps.push({l:'− '+l,a:run-v,b:run,c:CAT[1],v:-v}); run-=v; }
+    steps.push({l:t.Net>=0?'Left for you':'Shortfall',a:Math.min(0,t.Net),b:Math.max(0,t.Net),c:t.Net>=0?'var(--good)':'var(--bad)',v:t.Net});
+    const dmin=Math.min(0,...steps.map(s=>s.a)), span=t.Billing-dmin, P=x=>(x-dmin)/span*100, big=costs[0];
+    out.push(vcard('From billing down to what is left','this period','The biggest bite is <b>'+big[0]+'</b>: ₹'+pct(big[1],t.Billing).toFixed(0)+' of every ₹100 billed. '+(t.Net>=0?'After everything, <b>'+rsShort(t.Net)+'</b> is left.':'Costs run past billing by <b>'+rsShort(-t.Net)+'</b>; the bars cross the zero line.'),
+      steps.map(s=>'<div class="hrow"'+tipAttr(s.l+': '+rs(s.v))+'><div class="lab">'+esc(s.l)+'</div><div class="htrack">'+(dmin<0?'<div class="zero" style="left:'+P(0).toFixed(1)+'%"></div>':'')+'<div class="hseg" style="left:'+P(s.a).toFixed(1)+'%;width:'+Math.max(0.4,P(s.b)-P(s.a)).toFixed(1)+'%;background:'+s.c+'"></div></div><div class="rt num">'+rsShort(s.v)+'</div></div>').join(''))); }
+
+  /* 3. trucks by net result */
+  { const days=Math.round((d0(WIN.to)-d0(WIN.from))/DAY)+1, target=50000*days/30, u=[10000,25000,50000,100000,250000,500000,1000000,2500000].find(x=>x>=target)||5000000;
+    const ed=[-Infinity,-4*u,-2*u,-u,0,u,2*u,4*u,Infinity], bins=ed.slice(0,-1).map((lo,i)=>({lo,hi:ed[i+1],n:0}));
+    for(const r of R){ const b=bins.find(b=>r.Net>=b.lo&&r.Net<b.hi)||bins[bins.length-1]; b.n++; }
+    const neg=R.filter(r=>r.Net<0), posr=R.filter(r=>r.Net>0), sorted=R.map(r=>r.Net).sort((a,b)=>a-b), med=sorted[Math.floor(sorted.length/2)]||0;
+    out.push(vcard('How many trucks make or lose money','this period','<b>'+neg.length+'</b> trucks are below zero and lose '+rsShort(-neg.reduce((s,r)=>s+r.Net,0))+' between them. <b>'+posr.length+'</b> are above zero and earn '+rsShort(posr.reduce((s,r)=>s+r.Net,0))+'. The middle truck nets '+rsShort(med)+'.',
+      legend([['Loss after EMI','var(--bad)'],['Profit after EMI','var(--good)']])+colChart(bins.map(b=>{ const lab=b.lo===-Infinity?'below '+kL(b.hi):b.hi===Infinity?'above '+kL(b.lo):kL(b.lo)+' to '+kL(b.hi); return {label:lab+'<br><b>'+b.n+'</b>',bars:[{v:b.n,color:b.hi<=0?'var(--bad)':'var(--good)',tip:b.n+' trucks with net '+lab}]}; })))); }
+
+  /* 4. profit build-up, best truck to worst */
+  { const s=R.slice().sort((a,b)=>b.Net-a.Net), cum=[]; let c=0; for(const r of s){ c+=r.Net; cum.push(c); }
+    const peak=Math.max(0,...cum), K=s.filter(r=>r.Net>0).length, lo=Math.min(0,...cum), hi=Math.max(1,peak), n=cum.length, Y=v=>100-((v-lo)/(hi-lo))*100;
+    const pts=cum.map((v,i)=>((i+1)/n*100).toFixed(2)+','+Y(v).toFixed(2)).join(' ');
+    let hits=''; const B=Math.min(40,n); for(let i=0;i<B;i++){ const k=Math.max(1,Math.round((i+1)/B*n)); hits+='<i class="hit"'+tipAttr('Best '+k+' trucks together: '+rs(cum[k-1]))+' style="left:'+(i/B*100)+'%;width:'+(100/B)+'%"></i>'; }
+    out.push(vcard('Who builds the profit and who eats it','this period','The best <b>'+K+'</b> trucks build up '+rsShort(peak)+'. The other <b>'+(n-K)+'</b> take '+rsShort(peak-t.Net)+' of it back, leaving '+rsShort(t.Net)+'.',
+      '<div class="linewrap tall"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="0" x2="100" y1="'+Y(0).toFixed(2)+'" y2="'+Y(0).toFixed(2)+'" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/><polyline points="0,'+Y(0).toFixed(2)+' '+pts+'" fill="none" stroke="var(--series)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>'+hits+'</div><div class="colx" style="justify-content:space-between"><span>best truck</span><span>running total of net earnings</span><span>worst truck</span></div>')); }
+
+  /* 5. cost per km against billing per km, by series */
+  { const g={}; for(const r of R){ const s=g[r.Series]||(g[r.Series]={s:r.Series,km:0,bill:0,d:0,ty:0,f:0,o:0,fx:0}); s.km+=r.KM; s.bill+=r.Billing; s.d+=r.Diesel; s.ty+=Math.max(0,r.Tyre); s.f+=r.Fastag; s.o+=r.Run-r.Diesel-r.Tyre-r.Fastag; s.fx+=r.EMI+r.Paper; }
+    const S=Object.values(g).filter(s=>s.km>0).sort((a,b)=>b.km-a.km).slice(0,10).map(s=>Object.assign(s,{c:(s.d+s.ty+s.f+Math.max(0,s.o)+s.fx)/s.km,b:s.bill/s.km}));
+    if(S.length){ const mx=Math.max(...S.map(s=>Math.max(s.c,s.b))), under=S.filter(s=>s.c>s.b), w=S.slice().sort((a,b)=>(b.c-b.b)-(a.c-a.b))[0];
+      out.push(vcard('What a kilometre costs and earns, by series','this period',(under.length?'<b>'+under.length+' of '+S.length+'</b> series cost more per km than they bill. ':'Every series bills more per km than it costs. ')+'Widest gap: series <b>'+esc(w.s)+'</b> costs ₹'+w.c.toFixed(1)+' and bills ₹'+w.b.toFixed(1)+' per km. Km come from the trips sheet.',
+        legend([['Diesel',CAT[0]],['Tyres',CAT[1]],['Fastag',CAT[2]],['Other running',CAT[3]],['EMI + paper',CAT[4]],['▏Billed per km','var(--ink)']])+
+        S.map(s=>{ const seg=[[s.d,0,'Diesel'],[s.ty,1,'Tyres'],[s.f,2,'Fastag'],[Math.max(0,s.o),3,'Other running'],[s.fx,4,'EMI + paper']];
+          return '<div class="hrow"'+tipAttr('Series '+s.s+': '+seg.map(x=>x[2]+' ₹'+(x[0]/s.km).toFixed(1)).join(', ')+' per km; billed ₹'+s.b.toFixed(1)+' per km')+'><div class="lab">'+esc(s.s)+'</div><div class="htrack"><div class="stack" style="width:'+(s.c/mx*100).toFixed(1)+'%">'+seg.map(x=>'<span style="flex:'+Math.max(0.0001,x[0])+';background:'+CAT[x[1]]+'"></span>').join('')+'</div><div class="mark" style="left:'+(s.b/mx*100).toFixed(1)+'%"></div></div><div class="rt num"><span class="'+(s.c>s.b?'neg':'')+'">₹'+s.c.toFixed(1)+'</span> / ₹'+s.b.toFixed(1)+'</div></div>'; }).join(''))); } }
+
+  /* 6. diesel per km, by month */
+  { const v=M.map(x=>x.tot.KM>0?x.tot.Diesel/x.tot.KM:null), ok=v.filter(x=>x!=null);
+    if(ok.length>=2){ const first=ok[0], last=ok[ok.length-1], ch=(last-first)/first*100, hi=Math.max(...ok), hm=M[v.indexOf(hi)].label;
+      out.push(vcard('Diesel spend per kilometre','this financial year','Diesel per km has gone <b>'+(ch>=0?'up':'down')+' '+Math.abs(ch).toFixed(0)+'%</b> since '+M[v.findIndex(x=>x!=null)].label+' (₹'+first.toFixed(1)+' to ₹'+last.toFixed(1)+'). Highest month: '+hm+' at ₹'+hi.toFixed(1)+'. One rupee per km is about '+rsShort(t.KM)+' in this period.',
+        lineChart(v,M.map(x=>x.label),x=>'₹'+x.toFixed(1)))); } }
+
+  /* 7. days since each truck last started a trip */
+  { const ref=latestDate().getTime(), last={}; for(const x of D.trips) if(x.t<=ref+DAY && (!last[x.v]||x.t>last[x.v])) last[x.v]=x.t;
+    const B=[['0–1',0,1],['2–3',2,3],['4–7',4,7],['8–15',8,15],['16–30',16,30],['over 30',31,1e9]].map(b=>({l:b[0],lo:b[1],hi:b[2],v:[]})), never=[];
+    for(const m of D.master){ const lt=last[m.Vehicle]; if(!lt){ never.push(m.Vehicle); continue; } const dd=Math.round((ref-lt)/DAY); (B.find(b=>dd>=b.lo&&dd<=b.hi)||B[B.length-1]).v.push(m.Vehicle); }
+    const stuck=B.filter(b=>b.lo>=8).reduce((s,b)=>s.concat(b.v),[]).concat(never), now=new Date(), emiNow={}; for(const e of D.emi) if(e.y===now.getFullYear()&&e.mo===now.getMonth()) emiNow[e.v]=(emiNow[e.v]||0)+e.amt;
+    const burn=stuck.reduce((s,v)=>s+(emiNow[v]||0),0), items=B.map(b=>({label:b.l+' days<br><b>'+b.v.length+'</b>',bars:[{v:b.v.length,color:b.lo>=8?'var(--bad)':'var(--series)',tip:b.v.length+' trucks: '+b.v.slice(0,10).join(', ')+(b.v.length>10?' …':'')}]}));
+    items.push({label:'no trip on record<br><b>'+never.length+'</b>',bars:[{v:never.length,color:'var(--bad)',tip:never.length+' trucks: '+never.slice(0,10).join(', ')+(never.length>10?' …':'')}]});
+    out.push(vcard('Days since each truck last started a trip','as of '+fmtD(new Date(ref)),'<b>'+stuck.length+'</b> trucks have not started a trip for more than a week. Their EMI this month is '+rsShort(burn)+'. Hover a bar for truck numbers.',colChart(items))); }
+
+  /* 8. billing calendar */
+  { const daily=F.all.daily, today=d0(new Date()), pad=(F.start.getDay()+6)%7, vals=[], wd=[0,0,0,0,0,0,0], wn=[0,0,0,0,0,0,0]; let zero=0, cells='';
+    for(let i=0;i<pad;i++) cells+='<div style="background:transparent"></div>';
+    for(let d=new Date(F.start); d<=today; d=addDays(d,1)){ const v=daily[iso(d)]||0; if(v>0) vals.push(v); }
+    vals.sort((a,b)=>a-b); const q=p=>vals[Math.min(vals.length-1,Math.floor(p*vals.length))]||0, th=[q(.2),q(.4),q(.6),q(.8)];
+    for(let d=new Date(F.start); d<=today; d=addDays(d,1)){ const v=daily[iso(d)]||0, k=(d.getDay()+6)%7; wd[k]+=v; wn[k]++; if(v<=0) zero++;
+      cells+='<div'+tipAttr(fmtD(d)+': '+rs(v))+(v>0?' style="background:'+HEAT[th.filter(x=>v>x).length]+'"':'')+'></div>'; }
+    const avg=wd.map((s,i)=>wn[i]?s/wn[i]:0), names=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'], bi=avg.indexOf(Math.max(...avg)), wi=avg.indexOf(Math.min(...avg));
+    out.push(vcard('Billing calendar','this financial year','<b>'+names[bi]+'s</b> are the strongest day ('+rsShort(avg[bi])+' on average) and <b>'+names[wi]+'s</b> the weakest ('+rsShort(avg[wi])+'). '+zero+' days have no billing at all.',
+      '<div class="heat">'+cells+'</div><div class="lg" style="margin:8px 0 0">Each column is a week, Monday at the top. <span>less '+HEAT.map(c=>'<i style="background:'+c+';margin:0 1px"></i>').join('')+' more</span></div>')); }
+
+  /* 9. weight lost between loading and unloading */
+  { const lo=d0(WIN.from).getTime(), hi=d0(WIN.to).getTime()+DAY-1, g={}; let tn=0, val=0, n=0, loaded=0, odd=0;
+    for(const x of D.trips){ if(x.t<lo||x.t>hi||!(x.lw>0&&x.uw>0)) continue; const diff=x.lw-x.uw; if(Math.abs(diff)>x.lw*0.2){ odd++; continue; } loaded+=x.lw; if(diff<=0) continue;
+      const rate=x.rt>0?x.rt:(x.freight>0?x.freight/x.uw:0), k=x.from.toUpperCase()+' → '+x.to.toUpperCase(), r=g[k]||(g[k]={k,tn:0,val:0,n:0}); r.tn+=diff; r.val+=diff*rate; r.n++; tn+=diff; val+=diff*rate; n++; }
+    const top=Object.values(g).sort((a,b)=>b.val-a.val).slice(0,8);
+    if(top.length) out.push(vcard('Weight lost between loading and unloading','this period','<b>'+tn.toFixed(1)+' MT</b> less was unloaded than loaded, across '+n+' trips ('+pct(tn,loaded).toFixed(2)+'% of the weight loaded). Freight is paid on unloading weight, so that is about <b>'+rsShort(val)+'</b> not billed.'+(odd?' '+odd+' trips with a gap over 20% are left out as likely typing errors.':''),
+      hbars(top.map(r=>({label:r.k,v:r.val,color:CAT[1],right:rsShort(r.val)+' · '+r.tn.toFixed(1)+' MT',tip:r.k+': '+r.tn.toFixed(1)+' MT short over '+r.n+' trips, about '+rs(r.val)})),true))); }
+
+  /* 10. tyres used per lakh km, by series */
+  { const g={}; for(const r of F.all.rows){ const s=g[r.Series]||(g[r.Series]={s:r.Series,km:0,ty:0}); s.km+=r.KM; s.ty+=r.TyreNew; }
+    const S=Object.values(g).filter(s=>s.km>=100000&&s.ty>0).map(s=>Object.assign(s,{v:s.ty/s.km*1e5})).sort((a,b)=>b.v-a.v).slice(0,10), ft=F.all.tot;
+    if(S.length&&ft.KM>0){ const fleet=ft.TyreNew/ft.KM*1e5;
+      out.push(vcard('New tyres used per lakh km, by series','this financial year','The fleet uses <b>'+fleet.toFixed(1)+'</b> new tyres per lakh km, which is ₹'+(Math.max(0,ft.Tyre)/ft.KM).toFixed(2)+' per km. Series <b>'+esc(S[0].s)+'</b> uses the most at '+S[0].v.toFixed(1)+', '+(S[0].v/fleet).toFixed(1)+' times the fleet figure.',
+        hbars(S.map(s=>({label:s.s,v:s.v,color:s.v>fleet*1.25?CAT[1]:'var(--series)',right:s.v.toFixed(1)+' · '+Math.round(s.ty)+' tyres',tip:'Series '+s.s+': '+Math.round(s.ty)+' new tyres over '+Math.round(s.km).toLocaleString('en-IN')+' km'})))+'<div class="lg" style="margin:8px 0 0"><span><i style="background:'+CAT[1]+'"></i>more than 25% above the fleet figure</span></div>')); } }
+
+  $('viz').innerHTML=out.join('');
 }
 
 refreshAll();
