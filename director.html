@@ -105,6 +105,7 @@ span.neg{color:var(--bad)} span.pos{color:var(--good)}
 .lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
 .hrow{display:grid;grid-template-columns:104px 1fr 112px;gap:8px;align-items:center;padding:4px 0;font-size:.84rem}
 .hrow.wide{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) 124px}
+.hrow.wr{grid-template-columns:96px 1fr 168px}
 .hrow .lab{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hrow .rt{text-align:right;white-space:nowrap;color:var(--muted)}
 .htrack{position:relative;height:14px;background:var(--soft);border-radius:4px}
@@ -120,6 +121,11 @@ span.neg{color:var(--bad)} span.pos{color:var(--good)}
 .heat div{aspect-ratio:1;border-radius:2px;background:var(--soft);min-width:0}
 #ftip{position:fixed;display:none;pointer-events:none;background:var(--ink);color:#fff;border-radius:8px;padding:6px 10px;font-size:.8rem;max-width:280px;z-index:80;line-height:1.35}
 [data-dd]{cursor:pointer}
+.rank{display:flex;justify-content:space-between;gap:8px;padding:7px 4px;border-bottom:1px solid var(--line);font-size:.86rem} .rank:hover{background:#f8f4ea}
+.rank .neg{color:var(--bad);font-weight:600} .rank .pos{color:var(--good);font-weight:600}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+table.cmp th{position:static;cursor:default} table.cmp td{padding:7px 10px}
+@media(max-width:520px){.two{grid-template-columns:1fr}}
 .tile{position:relative} .tile[data-dd]:after{content:'›';position:absolute;right:12px;top:8px;color:var(--muted);font-size:1.1rem}
 .tile[data-dd]:hover,.act[data-dd]:hover,.bar-row[data-dd]:hover,.hrow[data-dd]:hover,.pl.click:hover,.chk[data-dd]:hover,.kv div[data-dd]:hover{background:#f8f4ea}
 .cols .c[data-dd]:hover .b,.heat div[data-dd]:hover{filter:brightness(.88)}
@@ -206,8 +212,8 @@ footer{margin-top:40px;color:var(--muted);font-size:.8rem;text-align:center}
       </div>
     </div>
 
-    <h2>Deeper look</h2>
-    <p class="sub">Ten more views of the same numbers. Each one says what it found in a sentence. Tap any bar, row or point to open what is behind it.</p>
+    <h2>Ten questions an owner asks</h2>
+    <p class="sub">Each box answers one question in a sentence, then shows the names behind it. Tap any row to open it.</p>
     <div class="vgrid" id="viz"></div>
 
     <h2>Series</h2>
@@ -289,6 +295,7 @@ const num = v => parseFloat(String(v==null?'':v).replace(/[^0-9.\-]/g,''))||0;
 const vkey = v => String(v==null?'':v).toUpperCase().replace(/[\s\-]/g,'');
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const DAY = 86400000;
+const partyName = v => String(v==null?'':v).toUpperCase().replace(/[.,]/g,' ').replace(/\b(PVT|PRIVATE|LTD|LIMITED)\b/g,' ').replace(/\s+/g,' ').trim();
 const isReg = v => /^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{3,4}$/.test(v);
 const MON = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
 const MNAME = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -411,7 +418,7 @@ function build(){
   const T=RAW.dispatch.rows;
   for(let i=1;i<T.length;i++){ const r=T[i]; if(!r||r.length<3) continue; const v=vkey(r[DISP.veh]); if(!v) continue;
     const d=parseDate(r[DISP.start]); if(!d){ D.tripBadDate++; continue; }
-    D.trips.push({v, t:d.getTime(), freight:Math.max(0,num(r[DISP.freight])), km:Math.max(0,num(r[DISP.km])), from:String(r[DISP.from]||'').trim()||'—', to:String(r[DISP.to]||'').trim()||'—', lw:num(r[DISP.loadWt]), uw:num(r[DISP.unloadWt]), rt:num(r[DISP.rate]), i, est:0, how:''}); }
+    D.trips.push({v, t:d.getTime(), freight:Math.max(0,num(r[DISP.freight])), km:Math.max(0,num(r[DISP.km])), from:String(r[DISP.from]||'').trim()||'—', to:String(r[DISP.to]||'').trim()||'—', lw:num(r[DISP.loadWt]), uw:num(r[DISP.unloadWt]), rt:num(r[DISP.rate]), i, est:0, how:'', drv:String(r[3]||'').trim().toUpperCase(), item:String(r[9]||'').trim().toUpperCase(), cons:partyName(r[36]), skm:num(r[11]), ekm:num(r[12]), open:/open/i.test(String(r[30]||''))}); }
   { // trips with no km get their route's usual (median) distance, so per-km figures are not inflated by late entries
     const rk={}; for(const t of D.trips) if(t.km>0){ const k=t.from.toUpperCase()+'→'+t.to.toUpperCase(); (rk[k]||(rk[k]=[])).push(t.km); }
     for(const k in rk){ rk[k].sort((a,b)=>a-b); rk[k]=rk[k][Math.floor(rk[k].length/2)]; }
@@ -427,7 +434,7 @@ function build(){
       if(amt<=0) continue;
       const d=parseDate(r[cfg.dateCol]);
       if(!d){ if(String(r[cfg.dateCol]||'').trim()) D.undated[cfg.cat]=(D.undated[cfg.cat]||0)+amt; continue; }
-      D.entries.push({cat:cfg.cat, v:vkey(r[cfg.vehCol]), t:d.getTime(), amt, r:i+1}); } }
+      D.entries.push({cat:cfg.cat, v:vkey(r[cfg.vehCol]), t:d.getTime(), amt, r:i+1, q:cfg.cat==='Diesel'?num(r[3]):0}); } }
   // 3b) tyres: new tyres issued to a truck cost TYRE_NEW each; each tyre it sent to scrap gives back TYRE_SCRAP
   if(RAW.tyre){ const bySuffix={}; for(const m of D.master){ const k=m.Vehicle.slice(4); (bySuffix[k]||(bySuffix[k]=[])).push(m.Vehicle); }
     const R=RAW.tyre.rows;
@@ -708,7 +715,7 @@ function colChart(items){
 }
 function hbars(rows,wide){
   const mx=Math.max(1e-9,...rows.map(r=>Math.abs(r.v)));
-  return rows.map(r=>'<div class="hrow'+(wide?' wide':'')+'"'+(r.dd?' data-dd="'+esc(r.dd)+'"':'')+tipAttr(r.tip)+'><div class="lab">'+esc(r.label)+'</div><div class="htrack"><div class="hseg" style="left:0;width:'+(Math.abs(r.v)/mx*100).toFixed(1)+'%;background:'+(r.color||'var(--series)')+'"></div></div><div class="rt num">'+r.right+'</div></div>').join('');
+  return rows.map(r=>'<div class="hrow'+(wide===2?' wr':wide?' wide':'')+'"'+(r.dd?' data-dd="'+esc(r.dd)+'"':'')+tipAttr(r.tip)+'><div class="lab">'+esc(r.label)+'</div><div class="htrack"><div class="hseg" style="left:0;width:'+(Math.abs(r.v)/mx*100).toFixed(1)+'%;background:'+(r.color||'var(--series)')+'"></div></div><div class="rt num">'+r.right+'</div></div>').join('');
 }
 function lineChart(vals,labels,fmt,dds){
   const ok=vals.filter(v=>v!=null); if(ok.length<2) return '<div class="sub" style="margin:0">Not enough months yet.</div>';
@@ -727,91 +734,92 @@ function fyData(){
 const kL = n => { const a=Math.abs(n); return (n<0?'−':'')+(a>=1e7?(a/1e7)+'Cr':a>=1e5?(a/1e5)+'L':(a/1e3)+'k'); };
 function drawViz(){
   const F=fyData(), M=F.months, t=CUR.tot, R=CUR.rows, out=[];
+  const lo=d0(WIN.from).getTime(), hi=d0(WIN.to).getTime()+DAY-1, today=d0(new Date());
   const cost=x=>x.Run+x.EMI+x.Paper;
+  const inWin=D.trips.filter(x=>x.t>=lo&&x.t<=hi&&D.mset[x.v]);
+  const group=(key)=>{ const g={}; for(const x of inWin){ const k=x[key]||'(not entered)', o=g[k]||(g[k]={k,n:0,b:0,mt:0,km:0,rs:0,rn:0,tr:new Set()}); o.n++; o.b+=x.freight+x.est; o.mt+=(x.uw||x.lw||0); o.km+=x.km; if(x.rt>0){o.rs+=x.rt;o.rn++;} o.tr.add(x.v); } return Object.values(g).sort((a,b)=>b.b-a.b); };
 
-  /* 1. month by month */
+  /* 1. will this month close in profit? */
+  { const cur=M[M.length-1], full=M.slice(0,-1).slice(-3), el=today.getDate(), dim=new Date(today.getFullYear(),today.getMonth()+1,0).getDate();
+    const fb=full.reduce((s,m)=>s+m.tot.Billing,0), fr=full.reduce((s,m)=>s+m.tot.Run,0), ratio=fb>0?fr/fb:(cur.tot.Billing>0?cur.tot.Run/cur.tot.Billing:0);
+    let emiM=0; for(const e of D.emi) if(e.y===today.getFullYear()&&e.mo===today.getMonth()&&D.mset[e.v]) emiM+=e.amt;
+    const paperM=full.length?full.reduce((s,m)=>s+m.tot.Paper,0)/full.length:cur.tot.Paper*dim/el, fixed=emiM+paperM;
+    const pace=cur.tot.Billing/el, proj=pace*dim, need=ratio<1?fixed/(1-ratio)/dim:Infinity, projNet=proj*(1-ratio)-fixed, mx=Math.max(pace,isFinite(need)?need:pace);
+    out.push(vcard('Will this month close in profit?',MNAME[today.getMonth()]+', day '+el+' of '+dim,
+      'Billing is running at <b>'+rsShort(pace)+' a day</b>. To cover running cost, EMI and paper the fleet needs <b>'+(isFinite(need)?rsShort(need)+' a day':'more than it can bill')+'</b>. At this pace the month closes at about '+rsShort(proj)+' billing and <b>'+rsShort(projNet)+'</b> net.',
+      hbars([{label:'Doing per day',v:pace,color:pace>=need?'var(--good)':'var(--bad)',right:rsShort(pace),dd:'billing'},{label:'Needed per day',v:isFinite(need)?need:mx,color:'var(--ink)',right:isFinite(need)?rsShort(need):'—'}])
+      +'<div class="lg" style="margin:10px 0 0">Running cost is taken as ₹'+(ratio*100).toFixed(0)+' of every ₹100 billed, the average of the last '+(full.length||1)+' full months, because this month\'s bills are still coming in. EMI for the month: '+rsShort(emiM)+'.</div>')); }
+
+  /* 2. better or worse than last month? */
+  { const now=M[M.length-1].tot, y=today.getFullYear(), m=today.getMonth(), pf=new Date(y,m-1,1), pt=new Date(y,m-1,Math.min(today.getDate(),new Date(y,m,0).getDate())), was=compute(pf,pt).tot;
+    const rows=[['Billing','Billing',1,'billing'],['Trips','Trips',1,''],['Trucks that ran','active',1,'ran'],['Diesel','Diesel',-1,'cat:Diesel'],['Tyres','Tyre',-1,'cat:Tyre'],['Fastag','Fastag',-1,'cat:Fastag'],['Driver advance','DriverAC',-1,'cat:DriverAC'],['EMI','EMI',-1,'cat:EMI'],['Net','Net',1,'net']];
+    const cell=(k,v)=>k==='Trips'||k==='active'?Math.round(v).toLocaleString('en-IN'):rsShort(v);
+    const up=rows.filter(r=>r[2]>0&&now[r[1]]>was[r[1]]).length;
+    out.push(vcard('Better or worse than last month?','first '+today.getDate()+' days of each','Net is <b>'+rsShort(now.Net)+'</b> against '+rsShort(was.Net)+' for the same days of '+MNAME[(m+11)%12]+'. Billing is '+(now.Billing>=was.Billing?'up':'down')+' '+Math.abs(pct(now.Billing-was.Billing,was.Billing)).toFixed(0)+'% and diesel is '+(now.Diesel>=was.Diesel?'up':'down')+' '+Math.abs(pct(now.Diesel-was.Diesel,was.Diesel)).toFixed(0)+'%.',
+      '<table class="cmp"><thead><tr><th></th><th>'+MNAME[m]+'</th><th>'+MNAME[(m+11)%12]+'</th><th>Change</th></tr></thead><tbody>'+rows.map(r=>{ const a=now[r[1]], b=was[r[1]], ch=b?((a-b)/Math.abs(b)*100):0, good=(ch>=0)===(r[2]>0);
+        return '<tr'+(r[3]?' class="click" data-dd="'+r[3]+'"':'')+'><td>'+r[0]+'</td><td class="num">'+cell(r[1],a)+'</td><td class="num">'+cell(r[1],b)+'</td><td class="num"><span class="pill '+(Math.abs(ch)<0.5||!b?'n':good?'g':'b')+'">'+(b?(ch>=0?'▲ ':'▼ ')+Math.abs(ch).toFixed(0)+'%':'—')+'</span></td></tr>'; }).join('')+'</tbody></table>')); }
+
+  /* 3. which months made money? */
   { const best=M.reduce((a,x)=>x.tot.Net>a.tot.Net?x:a,M[0]), worst=M.reduce((a,x)=>x.tot.Net<a.tot.Net?x:a,M[0]), loss=M.filter(x=>x.tot.Net<0).length;
-    out.push(vcard('Month by month','this financial year','Best month <b>'+best.label+'</b> ('+rsShort(best.tot.Net)+'), worst <b>'+worst.label+'</b> ('+rsShort(worst.tot.Net)+'). <b>'+loss+' of '+M.length+'</b> months ended below zero. The last month is part-way through.',
+    out.push(vcard('Which months made money?','this financial year','Best month <b>'+best.label+'</b> ('+rsShort(best.tot.Net)+'), worst <b>'+worst.label+'</b> ('+rsShort(worst.tot.Net)+'). <b>'+loss+' of '+M.length+'</b> months ended below zero. Tap a month for its full account.',
       legend([['Billing',CAT[0]],['All costs including EMI',CAT[1]]])+colChart(M.map(x=>({dd:'st:'+iso(x.from)+'|'+iso(x.to)+'|'+x.label+' '+x.from.getFullYear(),label:x.label+'<br><span class="'+(x.tot.Net<0?'neg':'pos')+'">'+rsShort(x.tot.Net)+'</span>',bars:[{v:x.tot.Billing,color:CAT[0],tip:x.label+' billing '+rs(x.tot.Billing)},{v:cost(x.tot),color:CAT[1],tip:x.label+' all costs '+rs(cost(x.tot))}]}))))); }
 
-  /* 2. from billing down to net */
-  if(t.Billing>0){ const costs=COSTS.map(e=>[e.label,t[e.cat],e.cat]).concat([['EMI',t.EMI,'EMI'],['Paper',t.Paper,'Paper']]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
-    let run=t.Billing; const steps=[{l:'Billing',a:0,b:t.Billing,c:CAT[0],v:t.Billing,d:'billing'}];
-    for(const [l,v,k] of costs){ steps.push({l:'− '+l,a:run-v,b:run,c:CAT[1],v:-v,d:'cat:'+k}); run-=v; }
-    steps.push({l:t.Net>=0?'Left for you':'Shortfall',a:Math.min(0,t.Net),b:Math.max(0,t.Net),c:t.Net>=0?'var(--good)':'var(--bad)',v:t.Net,d:'net'});
-    const dmin=Math.min(0,...steps.map(s=>s.a)), span=t.Billing-dmin, P=x=>(x-dmin)/span*100, big=costs[0];
-    out.push(vcard('From billing down to what is left','this period','The biggest bite is <b>'+big[0]+'</b>: ₹'+pct(big[1],t.Billing).toFixed(0)+' of every ₹100 billed. '+(t.Net>=0?'After everything, <b>'+rsShort(t.Net)+'</b> is left.':'Costs run past billing by <b>'+rsShort(-t.Net)+'</b>; the bars cross the zero line.'),
-      steps.map(s=>'<div class="hrow" data-dd="'+s.d+'"'+tipAttr(s.l+': '+rs(s.v))+'><div class="lab">'+esc(s.l)+'</div><div class="htrack">'+(dmin<0?'<div class="zero" style="left:'+P(0).toFixed(1)+'%"></div>':'')+'<div class="hseg" style="left:'+P(s.a).toFixed(1)+'%;width:'+Math.max(0.4,P(s.b)-P(s.a)).toFixed(1)+'%;background:'+s.c+'"></div></div><div class="rt num">'+rsShort(s.v)+'</div></div>').join(''))); }
+  /* 4. which trucks earn and which eat? */
+  { const s=R.slice().sort((a,b)=>b.Net-a.Net), top=s.slice(0,8), bot=s.slice(-8).reverse(), li=r=>'<div class="rank" data-dd="truck:'+r.Vehicle+'"><span><b>'+r.Vehicle+'</b> · '+r.Trips+(r.Trips===1?' trip':' trips')+'</span><span class="num '+cls(r.Net)+'">'+rsShort(r.Net)+'</span></div>';
+    out.push(vcard('Which trucks earn and which eat?','this period','The best 8 trucks kept <b>'+rsShort(top.reduce((a,r)=>a+r.Net,0))+'</b>. The worst 8 lost <b>'+rsShort(-bot.reduce((a,r)=>a+r.Net,0))+'</b>. Net is after diesel, tyres, all running cost, EMI and paper.',
+      '<div class="two"><div><div class="lg"><span><i style="background:var(--good)"></i>Best 8</span></div>'+top.map(li).join('')+'</div><div><div class="lg"><span><i style="background:var(--bad)"></i>Worst 8</span></div>'+bot.map(li).join('')+'</div></div>')); }
 
-  /* 3. trucks by net result */
-  { const days=Math.round((d0(WIN.to)-d0(WIN.from))/DAY)+1, target=50000*days/30, u=[10000,25000,50000,100000,250000,500000,1000000,2500000].find(x=>x>=target)||5000000;
-    const ed=[-Infinity,-4*u,-2*u,-u,0,u,2*u,4*u,Infinity], bins=ed.slice(0,-1).map((lo,i)=>({lo,hi:ed[i+1],n:0}));
-    for(const r of R){ const b=bins.find(b=>r.Net>=b.lo&&r.Net<b.hi)||bins[bins.length-1]; b.n++; }
-    const neg=R.filter(r=>r.Net<0), posr=R.filter(r=>r.Net>0), sorted=R.map(r=>r.Net).sort((a,b)=>a-b), med=sorted[Math.floor(sorted.length/2)]||0;
-    out.push(vcard('How many trucks make or lose money','this period','<b>'+neg.length+'</b> trucks are below zero and lose '+rsShort(-neg.reduce((s,r)=>s+r.Net,0))+' between them. <b>'+posr.length+'</b> are above zero and earn '+rsShort(posr.reduce((s,r)=>s+r.Net,0))+'. The middle truck nets '+rsShort(med)+'.',
-      legend([['Loss after EMI','var(--bad)'],['Profit after EMI','var(--good)']])+colChart(bins.map(b=>{ const lab=b.lo===-Infinity?'below '+kL(b.hi):b.hi===Infinity?'above '+kL(b.lo):kL(b.lo)+' to '+kL(b.hi); return {dd:'bin:'+b.lo+'|'+b.hi,label:lab+'<br><b>'+b.n+'</b>',bars:[{v:b.n,color:b.hi<=0?'var(--bad)':'var(--good)',tip:b.n+' trucks with net '+lab}]}; })))); }
+  /* 5. which party gives the most work? */
+  { const g=group('cons'), tb=g.reduce((s,x)=>s+x.b,0), real=g.filter(x=>x.k!=='(not entered)'), top3=real.slice(0,3), ne=g.find(x=>x.k==='(not entered)');
+    if(real.length) out.push(vcard('Which party gives the most work?','this period','<b>'+top3.map(x=>esc(x.k)).join(', ')+'</b> give '+pct(top3.reduce((s,x)=>s+x.b,0),tb).toFixed(0)+'% of billing. '+real.length+' parties loaded your trucks.'+(ne?' Party is not entered on '+ne.n+' trips ('+rsShort(ne.b)+').':''),
+      hbars(real.slice(0,10).map(x=>({dd:'grp:cons|'+x.k,label:x.k,v:x.b,right:rsShort(x.b)+' · '+x.n+' trips',tip:x.k+': '+x.n+' trips, '+rs(x.b)+', '+x.tr.size+' trucks'+(x.rn?', average rate ₹'+Math.round(x.rs/x.rn)+' per tonne':'')})),true))); }
 
-  /* 4. profit build-up, best truck to worst */
-  { const s=R.slice().sort((a,b)=>b.Net-a.Net), cum=[]; let c=0; for(const r of s){ c+=r.Net; cum.push(c); }
-    const peak=Math.max(0,...cum), K=s.filter(r=>r.Net>0).length, lo=Math.min(0,...cum), hi=Math.max(1,peak), n=cum.length, Y=v=>100-((v-lo)/(hi-lo))*100;
-    const pts=cum.map((v,i)=>((i+1)/n*100).toFixed(2)+','+Y(v).toFixed(2)).join(' ');
-    let hits=''; const B=Math.min(40,n); for(let i=0;i<B;i++){ const k=Math.max(1,Math.round((i+1)/B*n)); hits+='<i class="hit"'+tipAttr('Best '+k+' trucks together: '+rs(cum[k-1]))+' style="left:'+(i/B*100)+'%;width:'+(100/B)+'%"></i>'; }
-    out.push(vcard('Who builds the profit and who eats it','this period','The best <b>'+K+'</b> trucks build up '+rsShort(peak)+'. The other <b>'+(n-K)+'</b> take '+rsShort(peak-t.Net)+' of it back, leaving '+rsShort(t.Net)+'.',
-      '<div class="linewrap tall" data-dd="net"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="0" x2="100" y1="'+Y(0).toFixed(2)+'" y2="'+Y(0).toFixed(2)+'" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/><polyline points="0,'+Y(0).toFixed(2)+' '+pts+'" fill="none" stroke="var(--series)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>'+hits+'</div><div class="colx" style="justify-content:space-between"><span>best truck</span><span>running total of net earnings</span><span>worst truck</span></div>')); }
+  /* 6. which material pays best? */
+  { const g=group('item').filter(x=>x.n>=3), byTrip=g.slice().sort((a,b)=>b.b/b.n-a.b/a.n);
+    if(g.length) out.push(vcard('Which material pays best?','this period','<b>'+esc(g[0].k)+'</b> is the biggest work ('+rsShort(g[0].b)+'). Per trip, <b>'+esc(byTrip[0].k)+'</b> pays the most ('+rsShort(byTrip[0].b/byTrip[0].n)+') and '+esc(byTrip[byTrip.length-1].k)+' the least ('+rsShort(byTrip[byTrip.length-1].b/byTrip[byTrip.length-1].n)+').',
+      '<div class="tblwrap"><table><thead><tr><th>Material</th><th>Trips</th><th>Billing</th><th>Per trip</th><th>Per km</th></tr></thead><tbody>'+g.slice(0,8).map(x=>'<tr class="click" data-dd="grp:item|'+esc(x.k)+'"><td><b>'+esc(x.k)+'</b></td><td class="num">'+x.n+'</td><td class="num">'+rsShort(x.b)+'</td><td class="num">'+rsShort(x.b/x.n)+'</td><td class="num">'+(x.km>0?'₹'+(x.b/x.km).toFixed(0):'—')+'</td></tr>').join('')+'</tbody></table></div>')); }
 
-  /* 5. cost per km against billing per km, by series */
-  { const g={}; for(const r of R){ const s=g[r.Series]||(g[r.Series]={s:r.Series,km:0,bill:0,d:0,ty:0,f:0,o:0,fx:0}); s.km+=r.KM; s.bill+=r.Billing; s.d+=r.Diesel; s.ty+=Math.max(0,r.Tyre); s.f+=r.Fastag; s.o+=r.Run-r.Diesel-r.Tyre-r.Fastag; s.fx+=r.EMI+r.Paper; }
-    const S=Object.values(g).filter(s=>s.km>0).sort((a,b)=>b.km-a.km).slice(0,10).map(s=>Object.assign(s,{c:(s.d+s.ty+s.f+Math.max(0,s.o)+s.fx)/s.km,b:s.bill/s.km}));
-    if(S.length){ const mx=Math.max(...S.map(s=>Math.max(s.c,s.b))), under=S.filter(s=>s.c>s.b), w=S.slice().sort((a,b)=>(b.c-b.b)-(a.c-a.b))[0];
-      out.push(vcard('What a kilometre costs and earns, by series','this period',(under.length?'<b>'+under.length+' of '+S.length+'</b> series cost more per km than they bill. ':'Every series bills more per km than it costs. ')+'Widest gap: series <b>'+esc(w.s)+'</b> costs ₹'+w.c.toFixed(1)+' and bills ₹'+w.b.toFixed(1)+' per km. Km are the trip km recorded in the trips sheet.',
-        legend([['Diesel',CAT[0]],['Tyres',CAT[1]],['Fastag',CAT[2]],['Other running',CAT[3]],['EMI + paper',CAT[4]],['▏Billed per km','var(--ink)']])+
-        S.map(s=>{ const seg=[[s.d,0,'Diesel'],[s.ty,1,'Tyres'],[s.f,2,'Fastag'],[Math.max(0,s.o),3,'Other running'],[s.fx,4,'EMI + paper']];
-          return '<div class="hrow" data-dd="series:'+esc(s.s)+'"'+tipAttr('Series '+s.s+': '+seg.map(x=>x[2]+' ₹'+(x[0]/s.km).toFixed(1)).join(', ')+' per km; billed ₹'+s.b.toFixed(1)+' per km')+'><div class="lab">'+esc(s.s)+'</div><div class="htrack"><div class="stack" style="width:'+(s.c/mx*100).toFixed(1)+'%">'+seg.map(x=>'<span style="flex:'+Math.max(0.0001,x[0])+';background:'+CAT[x[1]]+'"></span>').join('')+'</div><div class="mark" style="left:'+(s.b/mx*100).toFixed(1)+'%"></div></div><div class="rt num"><span class="'+(s.c>s.b?'neg':'')+'">₹'+s.c.toFixed(1)+'</span> / ₹'+s.b.toFixed(1)+'</div></div>'; }).join(''))); } }
+  /* 7. which trucks drink too much diesel? */
+  { const o={}; for(const x of inWin){ const a=o[x.v]||(o[x.v]={v:x.v,min:1e12,max:0,loaded:0,l:0,amt:0}); if(x.skm>0&&x.ekm>x.skm&&x.ekm-x.skm<3000){ a.min=Math.min(a.min,x.skm); a.max=Math.max(a.max,x.ekm); a.loaded+=x.ekm-x.skm; } }
+    for(const e of D.entries) if(e.cat==='Diesel'&&e.t>=lo&&e.t<=hi&&o[e.v]){ o[e.v].l+=e.q||0; o[e.v].amt+=e.amt; }
+    const days=Math.round((hi-lo)/DAY)+1, A=Object.values(o).map(a=>Object.assign(a,{odo:a.max-a.min})).filter(a=>a.odo>=1500&&a.l>=100&&a.odo<days*900).map(a=>Object.assign(a,{avg:a.odo/a.l}));
+    if(A.length>=5){ const so=A.reduce((s,a)=>s+a.odo,0), sl=A.reduce((s,a)=>s+a.l,0), sa=A.reduce((s,a)=>s+a.amt,0), fleet=so/sl, rate=sa/sl, empty=1-A.reduce((s,a)=>s+a.loaded,0)/so;
+      const worst=A.slice().sort((a,b)=>a.avg-b.avg).slice(0,10).map(a=>Object.assign(a,{extra:Math.max(0,a.l-a.odo/fleet)*rate})), ex=worst.reduce((s,a)=>s+a.extra,0);
+      window.DAVG={A:A.slice().sort((a,b)=>a.avg-b.avg),fleet,rate};
+      out.push(vcard('Which trucks drink too much diesel?','this period','Fleet diesel average is <b>'+fleet.toFixed(2)+' km per litre</b>, from the meter reading of '+A.length+' trucks. The 10 lowest trucks used about <b>'+rsShort(ex)+'</b> more diesel than they would at the fleet average. '+(empty*100).toFixed(0)+'% of the km were run between trips, without a load.',
+        hbars(worst.map(a=>({dd:'tc:'+a.v+'|Diesel',label:a.v,v:a.avg,color:CAT[1],right:a.avg.toFixed(2)+' km/l · '+rsShort(a.extra)+' extra',tip:a.v+': '+Math.round(a.odo).toLocaleString('en-IN')+' km on the meter, '+Math.round(a.l).toLocaleString('en-IN')+' litres'})),2)+'<button class="btn more" data-dd="davg">See every truck\'s diesel average</button>')); }
+    else out.push(vcard('Which trucks drink too much diesel?','this period','This period is too short to work out a diesel average. Pick last month or a longer period.','')); }
 
-  /* 6. diesel per km, by month */
-  { const v=M.map(x=>x.tot.KM>0?x.tot.Diesel/x.tot.KM:null), ok=v.filter(x=>x!=null);
-    if(ok.length>=2){ const first=ok[0], last=ok[ok.length-1], ch=(last-first)/first*100, hi=Math.max(...ok), hm=M[v.indexOf(hi)].label;
-      out.push(vcard('Diesel spend per kilometre','this financial year','Diesel per km has gone <b>'+(ch>=0?'up':'down')+' '+Math.abs(ch).toFixed(0)+'%</b> since '+M[v.findIndex(x=>x!=null)].label+' (₹'+first.toFixed(1)+' to ₹'+last.toFixed(1)+'). Highest month: '+hm+' at ₹'+hi.toFixed(1)+'. One rupee per km is about '+rsShort(t.KM)+' in this period.',
-        lineChart(v,M.map(x=>x.label),x=>'₹'+x.toFixed(1),M.map(x=>'cat:Diesel|'+iso(x.from)+'|'+iso(x.to)+'|'+x.label+' '+x.from.getFullYear())))); } }
+  /* 8. which drivers bring the most? */
+  { const g=group('drv').filter(x=>x.k!=='(not entered)'), few=g.filter(x=>x.n<=2).length;
+    if(g.length) out.push(vcard('Which drivers bring the most?','this period','<b>'+g.length+'</b> drivers took trips. The top 10 brought '+pct(g.slice(0,10).reduce((s,x)=>s+x.b,0),g.reduce((s,x)=>s+x.b,0)).toFixed(0)+'% of the billing. <b>'+few+'</b> drivers did only one or two trips.',
+      hbars(g.slice(0,10).map(x=>({dd:'grp:drv|'+x.k,label:x.k,v:x.b,right:rsShort(x.b)+' · '+x.n+' trips',tip:x.k+': '+x.n+' trips, '+Math.round(x.km).toLocaleString('en-IN')+' km, '+rs(x.b)})),true)+'<button class="btn more" data-dd="drivers">See all drivers</button>')); }
 
-  /* 7. days since each truck last started a trip */
-  { const ref=latestDate().getTime(), last={}; for(const x of D.trips) if(x.t<=ref+DAY && (!last[x.v]||x.t>last[x.v])) last[x.v]=x.t;
-    const B=[['0–1',0,1],['2–3',2,3],['4–7',4,7],['8–15',8,15],['16–30',16,30],['over 30',31,1e9]].map(b=>({l:b[0],lo:b[1],hi:b[2],v:[]})), never=[];
-    for(const m of D.master){ const lt=last[m.Vehicle]; if(!lt){ never.push(m.Vehicle); continue; } const dd=Math.round((ref-lt)/DAY); (B.find(b=>dd>=b.lo&&dd<=b.hi)||B[B.length-1]).v.push(m.Vehicle); }
-    const stuck=B.filter(b=>b.lo>=8).reduce((s,b)=>s.concat(b.v),[]).concat(never), now=new Date(), emiNow={}; for(const e of D.emi) if(e.y===now.getFullYear()&&e.mo===now.getMonth()) emiNow[e.v]=(emiNow[e.v]||0)+e.amt;
-    const burn=stuck.reduce((s,v)=>s+(emiNow[v]||0),0), items=B.map((b,i)=>({dd:'idle:'+i,label:b.l+' days<br><b>'+b.v.length+'</b>',bars:[{v:b.v.length,color:b.lo>=8?'var(--bad)':'var(--series)',tip:b.v.length+' trucks: '+b.v.slice(0,10).join(', ')+(b.v.length>10?' …':'')}]}));
-    window.IDLE=B.map(b=>({l:b.l+' days',v:b.v})).concat([{l:'no trip on record',v:never}]);
-    items.push({dd:'idle:'+B.length,label:'no trip on record<br><b>'+never.length+'</b>',bars:[{v:never.length,color:'var(--bad)',tip:never.length+' trucks: '+never.slice(0,10).join(', ')+(never.length>10?' …':'')}]});
-    out.push(vcard('Days since each truck last started a trip','as of '+fmtD(new Date(ref)),'<b>'+stuck.length+'</b> trucks have not started a trip for more than a week. Their EMI this month is '+rsShort(burn)+'. Tap a bar for the trucks.',colChart(items))); }
+  /* 9. which trucks are standing? */
+  { const ref=latestDate().getTime(), L=lastTrips(), now=new Date(), emi={}; for(const e of D.emi) if(e.y===now.getFullYear()&&e.mo===now.getMonth()) emi[e.v]=(emi[e.v]||0)+e.amt;
+    const idle=D.master.map(m=>({v:m.Vehicle,d:L[m.Vehicle]?Math.round((ref-L[m.Vehicle])/DAY):9999,emi:emi[m.Vehicle]||0})).filter(x=>x.d>7).sort((a,b)=>b.emi-a.emi||b.d-a.d);
+    const open=D.trips.filter(x=>x.open&&D.mset[x.v]&&ref-x.t>3*DAY);
+    window.IDLE=[{l:'standing more than 7 days',v:idle.map(x=>x.v)}];
+    out.push(vcard('Which trucks are standing?','as of '+fmtD(new Date(ref)),'<b>'+idle.length+'</b> trucks have not started a trip for more than 7 days. '+idle.filter(x=>x.emi>0).length+' of them carry EMI: <b>'+rsShort(idle.reduce((s,x)=>s+x.emi,0))+'</b> this month with no work. <b>'+open.length+'</b> trips started more than 3 days ago are still open.',
+      idle.slice(0,8).map(x=>'<div class="rank" data-dd="truck:'+x.v+'"><span><b>'+x.v+'</b> · '+(x.d===9999?'no trip on record':x.d+' days')+'</span><span class="num">EMI '+rsShort(x.emi)+'</span></div>').join('')+'<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn more" style="margin-left:0" data-dd="idle:0">All '+idle.length+' standing trucks</button><button class="btn more" style="margin-left:0" data-dd="open">'+open.length+' open trips</button></div>')); }
 
-  /* 8. billing calendar */
-  { const daily=F.all.daily, today=d0(new Date()), pad=(F.start.getDay()+6)%7, vals=[], wd=[0,0,0,0,0,0,0], wn=[0,0,0,0,0,0,0]; let zero=0, cells='';
-    for(let i=0;i<pad;i++) cells+='<div style="background:transparent"></div>';
-    for(let d=new Date(F.start); d<=today; d=addDays(d,1)){ const v=daily[iso(d)]||0; if(v>0) vals.push(v); }
-    vals.sort((a,b)=>a-b); const q=p=>vals[Math.min(vals.length-1,Math.floor(p*vals.length))]||0, th=[q(.2),q(.4),q(.6),q(.8)];
-    for(let d=new Date(F.start); d<=today; d=addDays(d,1)){ const v=daily[iso(d)]||0, k=(d.getDay()+6)%7; wd[k]+=v; wn[k]++; if(v<=0) zero++;
-      cells+='<div data-dd="day:'+iso(d)+'"'+tipAttr(fmtD(d)+': '+rs(v))+(v>0?' style="background:'+HEAT[th.filter(x=>v>x).length]+'"':'')+'></div>'; }
-    const avg=wd.map((s,i)=>wn[i]?s/wn[i]:0), names=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'], bi=avg.indexOf(Math.max(...avg)), wi=avg.indexOf(Math.min(...avg));
-    out.push(vcard('Billing calendar','this financial year','<b>'+names[bi]+'s</b> are the strongest day ('+rsShort(avg[bi])+' on average) and <b>'+names[wi]+'s</b> the weakest ('+rsShort(avg[wi])+'). '+zero+' days have no billing at all.',
-      '<div class="heat">'+cells+'</div><div class="lg" style="margin:8px 0 0">Each column is a week, Monday at the top. <span>less '+HEAT.map(c=>'<i style="background:'+c+';margin:0 1px"></i>').join('')+' more</span></div>')); }
-
-  /* 9. weight lost between loading and unloading */
-  { const lo=d0(WIN.from).getTime(), hi=d0(WIN.to).getTime()+DAY-1, g={}; let tn=0, val=0, n=0, loaded=0, odd=0;
-    for(const x of D.trips){ if(x.t<lo||x.t>hi||!(x.lw>0&&x.uw>0)) continue; const diff=x.lw-x.uw; if(Math.abs(diff)>x.lw*0.2){ odd++; continue; } loaded+=x.lw; if(diff<=0) continue;
-      const rate=x.rt>0?x.rt:(x.freight>0?x.freight/x.uw:0), k=x.from.toUpperCase()+' → '+x.to.toUpperCase(), r=g[k]||(g[k]={k,tn:0,val:0,n:0}); r.tn+=diff; r.val+=diff*rate; r.n++; tn+=diff; val+=diff*rate; n++; }
-    const top=Object.values(g).sort((a,b)=>b.val-a.val).slice(0,8);
-    if(top.length) out.push(vcard('Weight lost between loading and unloading','this period','<b>'+tn.toFixed(1)+' MT</b> less was unloaded than loaded, across '+n+' trips ('+pct(tn,loaded).toFixed(2)+'% of the weight loaded). Freight is paid on unloading weight, so that is about <b>'+rsShort(val)+'</b> not billed.'+(odd?' '+odd+' trips with a gap over 20% are left out as likely typing errors.':''),
-      hbars(top.map(r=>({dd:'short:'+r.k,label:r.k,v:r.val,color:CAT[1],right:rsShort(r.val)+' · '+r.tn.toFixed(1)+' MT',tip:r.k+': '+r.tn.toFixed(1)+' MT short over '+r.n+' trips, about '+rs(r.val)})),true))); }
-
-  /* 10. tyres used per lakh km, by series */
-  { const g={}; for(const r of F.all.rows){ const s=g[r.Series]||(g[r.Series]={s:r.Series,km:0,ty:0}); s.km+=r.KM; s.ty+=r.TyreNew; }
-    const S=Object.values(g).filter(s=>s.km>=100000&&s.ty>0).map(s=>Object.assign(s,{v:s.ty/s.km*1e5})).sort((a,b)=>b.v-a.v).slice(0,10), ft=F.all.tot;
-    if(S.length&&ft.KM>0){ const fleet=ft.TyreNew/ft.KM*1e5;
-      out.push(vcard('New tyres used per lakh km, by series','this financial year','The fleet uses <b>'+fleet.toFixed(1)+'</b> new tyres per lakh km, which is ₹'+(Math.max(0,ft.Tyre)/ft.KM).toFixed(2)+' per km. Series <b>'+esc(S[0].s)+'</b> uses the most at '+S[0].v.toFixed(1)+', '+(S[0].v/fleet).toFixed(1)+' times the fleet figure.',
-        hbars(S.map(s=>({dd:'tys:'+s.s,label:s.s,v:s.v,color:s.v>fleet*1.25?CAT[1]:'var(--series)',right:s.v.toFixed(1)+' · '+Math.round(s.ty)+' tyres',tip:'Series '+s.s+': '+Math.round(s.ty)+' new tyres over '+Math.round(s.km).toLocaleString('en-IN')+' km'})))+'<div class="lg" style="margin:8px 0 0"><span><i style="background:'+CAT[1]+'"></i>more than 25% above the fleet figure</span></div>')); } }
+  /* 10. which trucks eat the most tyres? */
+  { const rows=F.all.rows.filter(r=>r.TyreNew>0).sort((a,b)=>b.TyreNew-a.TyreNew), ft=F.all.tot, with_=rows.length;
+    if(with_) out.push(vcard('Which trucks eat the most tyres?','this financial year','<b>'+Math.round(ft.TyreNew).toLocaleString('en-IN')+'</b> new tyres went on '+with_+' trucks, about '+(ft.TyreNew/with_).toFixed(1)+' per truck. The top 10 trucks took <b>'+Math.round(rows.slice(0,10).reduce((s,r)=>s+r.TyreNew,0))+'</b> of them, '+rsShort(rows.slice(0,10).reduce((s,r)=>s+r.TyreNew,0)*TYRE_NEW)+'.',
+      hbars(rows.slice(0,10).map(r=>({dd:'tyt:'+r.Vehicle,label:r.Vehicle,v:r.TyreNew,color:CAT[1],right:r.TyreNew+' new · '+r.TyreScrap+' scrap',tip:r.Vehicle+': '+r.TyreNew+' new tyres, '+r.TyreScrap+' to scrap, '+Math.round(r.KM).toLocaleString('en-IN')+' trip km'})),2)))); }
 
   $('viz').innerHTML=out.join('');
 }
+function ddGroup(key,val){ const {w,lo,hi}=W(), tr=D.trips.filter(x=>x.t>=lo&&x.t<=hi&&D.mset[x.v]&&(x[key]||'(not entered)')===val).sort((a,b)=>b.t-a.t), b=tr.reduce((s,x)=>s+x.freight+x.est,0), rates=tr.map(x=>x.rt).filter(x=>x>0), routes={};
+  for(const x of tr){ const k=rkey(x), o=routes[k]||(routes[k]={k,n:0,b:0}); o.n++; o.b+=x.freight+x.est; }
+  show(esc(val),esc(w.label),KV([['Trips',tr.length],['Billing',rs(b)],['Per trip',rs(b/Math.max(1,tr.length))],['Trucks used',new Set(tr.map(x=>x.v)).size],['Drivers',new Set(tr.map(x=>x.drv)).size],['Rate per tonne',rates.length?'₹'+Math.min(...rates)+(Math.min(...rates)!==Math.max(...rates)?' to ₹'+Math.max(...rates):''):'—']])
+    +H4('Routes')+TB(['Route','Trips','Billing'],Object.values(routes).sort((a,b)=>b.b-a.b).slice(0,12).map(o=>TR([wrapc(o.k),o.n,rs(o.b)],'route:'+o.k)))+H4('Trips')+tripTable(tr.slice(0,150),true)+(tr.length>150?'<div class="sub">Showing the latest 150 of '+tr.length+'.</div>':'')); }
+function ddDrivers(){ const {w,lo,hi}=W(), g={}; for(const x of D.trips){ if(x.t<lo||x.t>hi||!D.mset[x.v]||!x.drv) continue; const o=g[x.drv]||(g[x.drv]={k:x.drv,n:0,b:0,km:0,tr:new Set()}); o.n++; o.b+=x.freight+x.est; o.km+=x.km; o.tr.add(x.v); }
+  const rows=Object.values(g).sort((a,b)=>b.b-a.b);
+  show('All drivers',esc(w.label)+' · '+rows.length+' drivers',TB(['Driver','Trips','Km','Billing','Per trip','Trucks driven'],rows.map(o=>TR(['<b>'+esc(o.k)+'</b>',o.n,Math.round(o.km).toLocaleString('en-IN'),rs(o.b),rs(o.b/o.n),o.tr.size],'grp:drv|'+o.k)))); }
+function ddDavg(){ const d=window.DAVG; if(!d) return; show('Diesel average, every truck',esc(WIN.label)+' · fleet average '+d.fleet.toFixed(2)+' km per litre · lowest first',TB(['Truck','Km on meter','Litres','Km per litre','Extra diesel against fleet average'],d.A.map(a=>TR(['<b>'+a.v+'</b>',Math.round(a.odo).toLocaleString('en-IN'),Math.round(a.l).toLocaleString('en-IN'),a.avg.toFixed(2),rs(Math.max(0,a.l-a.odo/d.fleet)*d.rate)],'tc:'+a.v+'|Diesel')))); }
+function ddOpen(){ const ref=latestDate().getTime(), tr=D.trips.filter(x=>x.open&&D.mset[x.v]&&ref-x.t>3*DAY).sort((a,b)=>a.t-b.t);
+  show('Open trips older than 3 days',tr.length+' trips are still marked open in the trips sheet, oldest first.',TB(['Started','Days','Truck','Driver','Route'],tr.map(x=>TR([fmtD(new Date(x.t)),Math.round((ref-x.t)/DAY),'<b>'+x.v+'</b>',esc(x.drv),wrapc(x.from+' → '+x.to)],'truck:'+x.v)))); }
 
 /* ---------- click any number to see what is behind it ---------- */
 const SHEETS=[]; let CTXW=null;
@@ -859,7 +867,7 @@ function ddTruckCat(v,cat){ const {w,lo,hi}=W(); let body;
   if(cat==='Tyre'){ const e=D.tyres.filter(y=>y.v===v&&y.t>=lo&&y.t<=hi).sort((a,b)=>b.t-a.t); body=TB(['Date','New tyres','To scrap','Amount'],e.map(y=>TR([fmtD(new Date(y.t)),y.nw,y.sc,rs(y.nw*TYRE_NEW-y.sc*TYRE_SCRAP)]))); }
   else if(cat==='EMI'){ const e=D.emi.filter(x=>x.v===v).map(x=>{ const ms=new Date(x.y,x.mo,1).getTime(), dim=new Date(x.y,x.mo+1,0).getDate(), a=Math.max(ms,lo), b=Math.min(ms+dim*DAY-1,hi); return b<a?null:{x,days:Math.round((b-a+1)/DAY),dim}; }).filter(Boolean);
     body=TB(['Month','Full EMI','Days counted','Charged'],e.map(o=>TR([MNAME[o.x.mo]+' '+o.x.y,rs(o.x.amt),o.days+' of '+o.dim,rs(o.x.amt*o.days/o.dim)]))); }
-  else{ const e=D.entries.filter(x=>x.v===v&&x.cat===cat&&x.t>=lo&&x.t<=hi).sort((a,b)=>b.t-a.t); body=KV([['Entries',e.length],['Total',rs(e.reduce((s,x)=>s+x.amt,0))]])+TB(['Date','Amount','Row in the sheet'],e.map(x=>TR([fmtD(new Date(x.t)),rs(x.amt),x.r]))); }
+  else{ const e=D.entries.filter(x=>x.v===v&&x.cat===cat&&x.t>=lo&&x.t<=hi).sort((a,b)=>b.t-a.t); const lit=e.reduce((s,x)=>s+(x.q||0),0); body=KV([['Entries',e.length],['Total',rs(e.reduce((s,x)=>s+x.amt,0))]].concat(cat==='Diesel'&&lit>0?[['Litres',Math.round(lit).toLocaleString('en-IN')]]:[]))+TB(['Date','Amount'].concat(cat==='Diesel'?['Litres']:[],['Row in the sheet']),e.map(x=>TR([fmtD(new Date(x.t)),rs(x.amt)].concat(cat==='Diesel'?[x.q||'—']:[],[x.r])))); }
   show(v+' · '+catLabel(cat),esc(w.label),body+'<button class="btn more" data-dd="truck:'+v+'">Open the full statement for '+v+'</button>'); }
 function ddRank(key,title){ const {w,c}=W(), s=c.rows.slice().sort((a,b)=>b[key]-a[key]), g={};
   for(const r of c.rows){ const x=g[r.Series]||(g[r.Series]={s:r.Series,n:0,v:0,b:0}); x.n++; x.v+=r[key]; x.b+=r.Billing; }
@@ -928,6 +936,11 @@ document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.close
     case 'short': ddShort(a); break;
     case 'tys': ddTys(a); break;
     case 'list': ddList(a); break;
+    case 'grp': ddGroup(p[0],p.slice(1).join('|')); break;
+    case 'drivers': ddDrivers(); break;
+    case 'davg': ddDavg(); break;
+    case 'open': ddOpen(); break;
+    case 'tyt': { const F=fyData(); CTXW={from:F.start,to:d0(new Date()),label:'This financial year'}; ddTruckCat(a,'Tyre'); break; }
   } }catch(err){ console.error(err); alertBar('Could not open that detail: '+err.message); } });
 
 refreshAll();
