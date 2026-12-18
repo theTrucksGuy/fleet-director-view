@@ -806,7 +806,7 @@ function drawViz(){
   /* 10. which trucks eat the most tyres? */
   { const rows=F.all.rows.filter(r=>r.TyreNew>0).sort((a,b)=>b.TyreNew-a.TyreNew), ft=F.all.tot, with_=rows.length;
     if(with_) out.push(vcard('Which trucks eat the most tyres?','this financial year','<b>'+Math.round(ft.TyreNew).toLocaleString('en-IN')+'</b> new tyres went on '+with_+' trucks, about '+(ft.TyreNew/with_).toFixed(1)+' per truck. The top 10 trucks took <b>'+Math.round(rows.slice(0,10).reduce((s,r)=>s+r.TyreNew,0))+'</b> of them, '+rsShort(rows.slice(0,10).reduce((s,r)=>s+r.TyreNew,0)*TYRE_NEW)+'.',
-      hbars(rows.slice(0,10).map(r=>({dd:'tyt:'+r.Vehicle,label:r.Vehicle,v:r.TyreNew,color:CAT[1],right:r.TyreNew+' new · '+r.TyreScrap+' scrap',tip:r.Vehicle+': '+r.TyreNew+' new tyres, '+r.TyreScrap+' to scrap, '+Math.round(r.KM).toLocaleString('en-IN')+' trip km'})),2)))); }
+      hbars(rows.slice(0,10).map(r=>({dd:'tyt:'+r.Vehicle,label:r.Vehicle,v:r.TyreNew,color:CAT[1],right:r.TyreNew+' new · '+r.TyreScrap+' scrap',tip:r.Vehicle+': '+r.TyreNew+' new tyres, '+r.TyreScrap+' to scrap, '+Math.round(r.KM).toLocaleString('en-IN')+' trip km'})),2))); }
 
   $('viz').innerHTML=out.join('');
 }
