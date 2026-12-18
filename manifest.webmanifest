@@ -1,0 +1,17 @@
+{
+  "name": "Daman Fleet P&L",
+  "short_name": "Fleet P&L",
+  "description": "Daman Fleet director view: profit and loss by truck, party, driver and month.",
+  "id": "./director.html",
+  "start_url": "./director.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1b1e4f",
+  "theme_color": "#1b1e4f",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
